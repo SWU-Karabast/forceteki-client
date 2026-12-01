@@ -1,7 +1,7 @@
 import type { Transition } from './replayTransitions';
 
-/** One source of truth for how long each motion runs and how long a beat holds. The
- *  animator plays these; the autoplay dwell is derived from the same numbers, so a beat
+/** One source of truth for how long each motion runs and how long a step holds. The
+ *  animator plays these; the autoplay dwell is derived from the same numbers, so a step
  *  always outlasts its own animation (the Karabuddy B138 lesson). */
 export const SPEEDS = [0.5, 0.75, 1, 1.5, 2] as const;
 export const DURATION = {
@@ -34,7 +34,7 @@ export function transitionMs(t: Transition): number {
     }
 }
 
-/** A defeat inside an attack or a bolt beat starts when the strike lands, so it extends the chain. */
+/** How long a step's motion runs (a "beat" of animation is one step). A defeat inside an attack or a bolt starts when the strike lands, so it extends the chain. */
 export function beatDurationMs(ts: Transition[]): number {
     if (ts.length === 0) return STATIC_BEAT_MS;
     const strike = ts.some((t) => t.kind === 'attack') ? DURATION.lunge : ts.some((t) => t.kind === 'damage') ? DURATION.tracer : 0;

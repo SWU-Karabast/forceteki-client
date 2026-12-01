@@ -46,7 +46,32 @@ commit it was packed from and how to update it. Rules that follow from the forma
   records (`_utils/swupgnTimeline.ts`). Entity ids are opaque and per file: never read meaning into
   one, and never join two files.
 - Files reach the viewer by upload only. The server serves none, and `gameLogRequest.ts` fails with
-  a message that says so.
+  a message that says so (`GAME_FILE_SERVING`); the `getGameLog` lobby message has no handler.
+
+### Replay viewer (`/Replay`)
+
+`openReplay` → `StepTimeline` (one frame per step, boards by checkpoint) → `adaptBoard`
+(`_utils/swupgnBoardAdapter.ts`), which turns a `Board` into the game-state shape the live board
+components read. `Replay.context.tsx` owns the playhead and hands that state to `useGame()`.
+
+- **Blocks when present, boards otherwise.** A file's story is in `block` records, and a writer may
+  write none (Karabast's writes none yet). `_utils/swupgnChanges.ts` is the difference between two
+  consecutive boards; the story (`swupgnStory.ts`), the animator's transitions
+  (`replayTransitions.ts`) and the review tabs (`replayInsights.ts`) all use blocks when a step has
+  them and that difference when it does not. Board-derived text says what changed, never why.
+- **Count blocks, never moves into a zone.** Plays, draws, discards and resources paid are counted
+  from blocks only. A file with no blocks shows "not recorded", never zero.
+- **Views.** A perspective file opens from its seat. A `full` file can be shown as either seat or
+  the public through the SDK's `redact`; the viewer never decides what a seat could see. Entity
+  ids differ per view, so nothing keyed by one crosses a change of view. Two stored files of one
+  game are never merged.
+- **Never shown or looked for:** the `Match` hash (it only groups games; the game number is shown),
+  a deck's name or id, a lobby id. None is in a file.
+- **Tests** read the conformance vectors out of the installed package
+  (`__tests__/vectors.ts`), plus a real blockless lobby game in all four views
+  (`__tests__/fixtures/real-game.*.swupgn`, described in `__tests__/files.ts`).
+- Do not run `npm run build` while `npm run dev` is running: both write `.next`, and the dev server
+  then serves 404s for its own chunks until it is restarted.
 
 ## Architecture
 

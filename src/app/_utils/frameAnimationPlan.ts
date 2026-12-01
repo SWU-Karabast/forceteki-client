@@ -1,5 +1,5 @@
-// The PURE planning layer of the replay beat animator: measured rects (before +
-// after) plus the beat's typed `Transition`s decide WHAT to animate, as a list of
+// The PURE planning layer of the replay animator. A "beat" here is one step of the file:
+// measured rects (before + after) plus the step's typed `Transition`s decide WHAT to animate, as a list of
 // typed `Intent`s. No DOM, no WAAPI, no timers -- the overlay renderer turns each
 // intent into a `Stage` primitive call. Ported from karabuddy's
 // app/(app)/r/[slug]/frameAnimationPlan.ts (same author): the geometry helpers

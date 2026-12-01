@@ -1,6 +1,6 @@
 // NAG (Numeric Annotation Glyph) set for replay annotations — chess-style quality
 // marks an author can attach to a move. The .swupgn Annotation.nag field stores the
-// literal glyph string (see src/lib/swupgn/types.ts). This module is the single source
+// literal glyph string (SWU-PGN SPEC §14). This module is the single source
 // of truth for which glyphs exist, their order in the picker, and how they render.
 
 export interface NagInfo {
