@@ -3,6 +3,12 @@ import { zipSync, strToU8, strFromU8 } from 'fflate';
 import { extractReplayFromZip, ReplayTooLargeError } from '../unzipReplay';
 
 // Value: protects=only the first .swupgn entry is inflated, and inflation stops at the byte ceiling however the archive declares its sizes; fails_when=the loader goes back to unzip() of every entry, or the running byte count is dropped; why_new=the zip path had no test; seam=none; no_claim=worker scheduling in a browser
+// A zip local file header is 30 bytes, then the entry's name (zipSync writes no extra field), then its data.
+// Offsets are counted in bytes: finding the name in the archive decoded as text put them in the wrong place
+// whenever the header's time, date or CRC bytes decoded to fewer characters than bytes, which depended on
+// the minute the test ran in.
+const LOCAL_HEADER_BYTES = 30;
+
 describe('extractReplayFromZip', () => {
     it('returns the .swupgn entry, skipping other entries', async () => {
         const zip = zipSync({ 'notes.txt': strToU8('x'.repeat(10_000)), 'game.swupgn': strToU8('%%% HEADER\n') });
@@ -35,7 +41,7 @@ describe('extractReplayFromZip', () => {
     it('refuses an entry whose declared size is over the ceiling without inflating it', async () => {
         const zip = zipSync({ 'game.swupgn': strToU8('%%% HEADER\n'.repeat(500)) }, { level: 9 });
         zip.set([0, 0, 0, 0x10], 22); // declared uncompressed size -> 256 MB
-        const dataAt = strFromU8(zip).indexOf('game.swupgn') + 'game.swupgn'.length;
+        const dataAt = LOCAL_HEADER_BYTES + 'game.swupgn'.length;
         for (let i = dataAt; i < dataAt + 8; i++) zip[i] = 0xff; // and a stream that cannot inflate
         const err = await extractReplayFromZip(zip, 1024 * 1024).catch((e) => e);
         expect(err).toBeInstanceOf(ReplayTooLargeError);
@@ -61,7 +67,7 @@ describe('extractReplayFromZip', () => {
     // Value: protects=a .swupgn entry whose deflate stream is corrupt rejects the load instead of resolving garbage or never settling (a spinner forever); fails_when=the ondata err branch is dropped or no longer settles the promise; why_new=only well-formed archives were tested; seam=none; no_claim=which error type fflate raises
     it('rejects a replay entry whose compressed data is corrupt', async () => {
         const zip = zipSync({ 'game.swupgn': strToU8('%%% HEADER\n'.repeat(500)) }, { level: 9 });
-        const nameAt = strFromU8(zip).indexOf('game.swupgn');
+        const nameAt = LOCAL_HEADER_BYTES;
         const dataAt = nameAt + 'game.swupgn'.length;
         for (let i = dataAt; i < dataAt + 8; i++) zip[i] = 0xff;
         await expect(Promise.race([

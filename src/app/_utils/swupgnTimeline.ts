@@ -20,6 +20,11 @@ export interface StepInfo {
     /** The step group: `records[first..last]`, where `records[last]` is the `step` record. */
     first: number;
     last: number;
+
+    /** `g.round`, `g.phase` and `g.active` on the board at this step, each when the file states it (SPEC §7.4). */
+    round?: number;
+    phase?: string;
+    active?: 1 | 2;
 }
 
 /** A board with the order its entities arrived in, which the board itself does not hold. */
@@ -105,7 +110,13 @@ export class StepTimeline {
                 hasBlocks = true;
             } else if (r.t === 'step') {
                 const index = steps.length;
-                steps.push({ seq: r.seq, ...(typeof r.ms === 'number' ? { ms: r.ms } : {}), first, last: i });
+                const g = cur.board.entities.g.a;
+                steps.push({
+                    seq: r.seq, ...(typeof r.ms === 'number' ? { ms: r.ms } : {}), first, last: i,
+                    ...(typeof g.round === 'number' ? { round: g.round } : {}),
+                    ...(typeof g.phase === 'string' ? { phase: g.phase } : {}),
+                    ...(g.active === 1 || g.active === 2 ? { active: g.active } : {}),
+                });
                 if (!this.bySeq.has(r.seq)) {
                     this.bySeq.set(r.seq, index);
                 }

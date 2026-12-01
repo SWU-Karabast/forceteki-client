@@ -11,7 +11,6 @@
 		"lint:fix": "npx tsc --noemit && next lint --fix",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"gen:card-data": "node scripts/gen-card-data.mjs",
 		"storybook": "storybook dev -p 6006 --no-version-updates",
 		"build-storybook": "storybook build"
 	},

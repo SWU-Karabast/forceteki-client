@@ -12,6 +12,9 @@ export const READ_BUFFER_MS = 400;
 export const HANDOFF_PAUSE_MS = 500;
 export const STATIC_BEAT_MS = 350;
 
+/** How long autoplay holds a step at 1x before the animator's own timings take over. */
+export const STEP_HOLD_MS = 1100;
+
 /** Steps arriving faster than this are a held key: snap, don't animate. */
 export const RAPID_STEP_MS = 110;
 

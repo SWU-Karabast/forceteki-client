@@ -11,6 +11,11 @@ export interface IFileUploadProps {
     onReplayLoaded: (replay: OpenedReplay, content: string) => void;
 }
 
+export interface IPlaybackOptionsProps {
+    anchorEl: HTMLElement | null;
+    onClose: () => void;
+}
+
 export interface ISeekRowProps {
     onClick: () => void;
     disabled?: boolean;

@@ -18,7 +18,6 @@ npm run lint         # tsc --noemit && next lint   <- what CI runs; run this bef
 npm run lint:fix     # same, with --fix
 npm run test         # vitest (node env): the replay viewer's utils and SWU-PGN conformance under src/**/__tests__ <- CI runs it too
 npm run test:watch   # vitest in watch mode
-npm run gen:card-data  # regenerate public/card-{names,costs,stats}.json from a sibling ../forceteki/test/json (or FORCETEKI_JSON_DIR)
 npm run build        # next build (does NOT lint: eslint.ignoreDuringBuilds is true in next.config.mjs)
 npm run storybook    # component workbench on :6006
 docker compose up    # Adobe S3Mock on :9090, only needed for local cosmetics upload work
