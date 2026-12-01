@@ -1,5 +1,4 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 // Singleton pattern for S3 client
 let s3Service: S3Service;
@@ -48,20 +47,9 @@ export class S3Service {
                 console.log('S3 service not started since credentials are not set for local environment')
                 throw new Error('S3 service not started since credentials are not set for local environment');
             }
-        } else {
-            // Only initialize if we have the required environment variables
-            if (!process.env.CUSTOMIZATION_ACCESS_KEY_ID || !process.env.CUSTOMIZATION_ACCESS_KEY) {
-                console.warn('AWS credentials not found, S3 service unavailable');
-                this.s3Client = null;
-                return;
-            }
-
-            s3ClientConfig.credentials = {
-                accessKeyId: process.env.CUSTOMIZATION_ACCESS_KEY_ID,
-                secretAccessKey: process.env.CUSTOMIZATION_ACCESS_KEY,
-            };
         }
 
+        // Outside development no credentials are given, so the SDK uses the Amplify compute role
         this.s3Client = new S3Client(s3ClientConfig);
     }
 
