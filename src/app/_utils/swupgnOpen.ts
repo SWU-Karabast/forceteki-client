@@ -46,14 +46,14 @@ export function isLegacyPilotFile(text: string): boolean {
 
 /** Parse `text`, turning the parser's rejection into the viewer's refusal. */
 function parseOrRefuse(text: string): SwuPgnFile {
-    if (isLegacyPilotFile(text)) {
-        throw new ReplayRefusedError('legacy');
-    }
+    // A 1.0 pilot file is refused by the parser like any other major (`unsupported-major`, at
+    // the line of its Game tag); the viewer adds only what to call it.
+    const reason = isLegacyPilotFile(text) ? 'legacy' : 'malformed';
     try {
         return parse(text, VIEWER_LIMITS);
     } catch (err) {
         if (err instanceof SwuPgnError) {
-            throw new ReplayRefusedError('malformed', { code: err.code, line: err.line });
+            throw new ReplayRefusedError(reason, { code: err.code, line: err.line });
         }
         throw err;
     }

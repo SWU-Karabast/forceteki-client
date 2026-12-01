@@ -16,6 +16,8 @@ describe('a SWU-PGN 1.0 pilot file', () => {
     it('is refused as a legacy pilot file that cannot be read, with no converter', async () => {
         const err = await refusal(pilot);
         expect(err.reason).toBe('legacy');
+        // Still the parser's refusal ([P-20]); the viewer only names it.
+        expect({ code: err.code, line: err.line }).toEqual({ code: 'unsupported-major', line: 1 });
         expect(err.message).toBe(LEGACY_MESSAGE);
         expect(replayErrorMessage(err)).toMatch(/legacy SWU-PGN 1\.0 pilot file/);
         expect(replayErrorMessage(err)).toMatch(/cannot be read/);

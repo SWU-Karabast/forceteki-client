@@ -37,6 +37,15 @@ export interface StepBoard {
 /** A checkpoint is kept every this many steps; a seek applies at most this many step groups. */
 const CHECKPOINT_EVERY = 32;
 
+export interface TimelineOptions {
+
+    /** Steps between checkpoints. The default suits a real game; a test lowers it to cross one. */
+    checkpointEvery?: number;
+
+    /** The entity cap, `MAX_ENTITIES` by default. */
+    maxEntities?: number;
+}
+
 /**
  * The most entities the viewer holds on one board ([A-19]: an applier MAY cap them). A real
  * game has a few hundred; the SDK's applier has no cap of its own.
@@ -63,6 +72,11 @@ export class StepTimeline {
     public readonly hasBlocks: boolean;
 
     private readonly records: readonly SwuRecord[];
+    private readonly every: number;
+    private readonly maxEntities: number;
+
+    /** The entity the previous record removed, for the reveal-in-place rule in `applyOne`. */
+    private revealedInPlace: { zone?: string; owner?: number; parent?: unknown; arrival: number } | undefined;
     private readonly bySeq = new Map<number, number>();
     private readonly checkpoints: Cursor[] = [];
     private readonly memo = new Map<number, StepBoard>();
@@ -72,8 +86,10 @@ export class StepTimeline {
      * Applies the whole file once, to index its steps and keep checkpoints. Throws `SwuPgnError`
      * when a record cannot apply (SPEC §9.3), and a `too-heavy` refusal past the viewer's caps.
      */
-    public constructor(file: SwuPgnFile) {
+    public constructor(file: SwuPgnFile, options: TimelineOptions = {}) {
         this.records = file.records;
+        this.every = Math.max(1, Math.floor(options.checkpointEvery ?? CHECKPOINT_EVERY));
+        this.maxEntities = options.maxEntities ?? MAX_ENTITIES;
         const steps: StepInfo[] = [];
         const cur: Cursor = { index: -1, board: emptyBoard(), arrival: {}, live: 0 };
         let first = 0;
@@ -94,7 +110,7 @@ export class StepTimeline {
                     this.bySeq.set(r.seq, index);
                 }
                 cur.index = index;
-                if (index % CHECKPOINT_EVERY === 0) {
+                if (index % this.every === 0) {
                     budget += cur.live;
                     if (budget > CHECKPOINT_BUDGET) {
                         throw new ReplayRefusedError('too-heavy');
@@ -131,7 +147,7 @@ export class StepTimeline {
         if (hit) {
             return hit;
         }
-        const checkpoint = this.checkpoints[Math.floor(index / CHECKPOINT_EVERY)];
+        const checkpoint = this.checkpoints[Math.floor(index / this.every)];
         // Going forward from where the last lookup stopped is the common case (playback, a step
         // forward); anything else restarts from the checkpoint at or before the step.
         if (this.cursor.index > index || this.cursor.index < checkpoint.index) {
@@ -168,7 +184,7 @@ export class StepTimeline {
             return;
         }
         if (r.t === 'create') {
-            if (cur.live >= MAX_ENTITIES) {
+            if (cur.live >= this.maxEntities) {
                 throw new ReplayRefusedError('too-heavy');
             }
             applyRecord(cur.board, r);
@@ -205,9 +221,6 @@ export class StepTimeline {
         }
         applyRecord(cur.board, r);
     }
-
-    /** The entity the previous record removed, for the reveal-in-place rule in `applyOne`. */
-    private revealedInPlace: { zone?: string; owner?: number; parent?: unknown; arrival: number } | undefined;
 }
 
 function copyCursor(c: Cursor): Cursor {
