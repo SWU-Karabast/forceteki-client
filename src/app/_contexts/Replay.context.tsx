@@ -17,6 +17,9 @@ import { attackOfStep, stepTransitions, type Transition } from '@/app/_utils/rep
 import { changedKeys, diffBoards, type BoardChange } from '@/app/_utils/swupgnChanges';
 import { buildStory, storyText, type StepStory } from '@/app/_utils/swupgnStory';
 import { parseSetId } from '@/app/_utils/swupgnBoardAdapter';
+import { orderLostAt, seatDeck, type SeatDeck } from '@/app/_utils/swupgnDeck';
+import { activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
+import { fileNotes as fileNotesOf, type FileNote } from '@/app/_utils/swupgnFileNotes';
 import { triggerBlobDownload, sanitizeFilename } from '@/app/_utils/downloadBlob';
 import { readPrefs, PREFS_KEY, DEFAULT_PREFS } from '@/app/_utils/replayPrefs';
 import { resolveStepRef } from '@/app/_utils/replayDeepLink';
@@ -78,6 +81,16 @@ export interface IReplayContextType {
 
     /** What moves on screen going into frame `index` (the animator, the autoplay hold). */
     transitionsAt: (index: number) => Transition[];
+
+    /** Each seat's deck on the current board: what is left of a complete list, or what a partial one has shown. */
+    deckNow: Record<Seat, SeatDeck>;
+
+    /** The lasting effects and spent limited abilities the current board holds. An empty list is "none recorded", not "none". */
+    activeEffects: EffectRow[];
+    spentAbilities: SpentAbilityRow[];
+
+    /** What the viewer has to say about the opened file: the validator's warnings, where it came from, what kind of file it is. */
+    fileNotes: FileNote[];
 
     /** Download the game as plain text: the SDK's `render` of the blocks, or the board changes. */
     downloadTextLog: () => void;
@@ -270,6 +283,22 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
         return out;
     }, [timeline]);
 
+    const words = useMemo(() => ({ names, seatName: (seat: Seat) => SEAT_TO_ID[seat] }), [names]);
+    const activeEffects = useMemo(() => activeEffectRows(board.board, words), [board, words]);
+    const spentAbilities = useMemo(() => spentAbilityRows(board.board, words), [board, words]);
+    const ongoingEffects = useMemo(() => ongoingEffectSummaries(board.board, SEAT_TO_ID, words), [board, words]);
+    const effectNotes = useMemo(() => effectNotesByEntity(board.board, words), [board, words]);
+
+    // When each deck's starting order stops being known: once per file on screen.
+    const orderLost = useMemo<Record<Seat, number | undefined>>(() => ({ 1: orderLostAt(timeline, 1), 2: orderLostAt(timeline, 2) }), [timeline]);
+    const deckNow = useMemo<Record<Seat, SeatDeck>>(() => ({
+        1: seatDeck(file, timeline, index, 1, orderLost[1]),
+        2: seatDeck(file, timeline, index, 2, orderLost[2]),
+    }), [file, timeline, index, orderLost]);
+
+    // About the file as opened: a redacted view of it is the viewer's own making.
+    const fileNotes = useMemo(() => fileNotesOf(replay.file, replay.timeline, replay.warnings), [replay]);
+
     const gameState = useMemo(() => {
         // Glow what the step was about: the entities its blocks name, or the ones that changed.
         const named = blocks.flatMap((b) => [b.src, ...(b.targets ?? [])]).filter((k) => k !== undefined).map(String);
@@ -278,9 +307,10 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
             highlight,
             attack: attackOfStep(blocks),
             lastPlayedCard: lastPlayedByStep[index],
+            effectNotes,
         };
         return adaptBoard(board, file, SEAT_TO_ID, opts);
-    }, [board, file, blocks, changes, lastPlayedByStep, index]);
+    }, [board, file, blocks, changes, lastPlayedByStep, index, effectNotes]);
 
     const downloadTextLog = useCallback(() => {
         const blob = new Blob([storyText(file, timeline, story)], { type: 'text/plain' });
@@ -334,16 +364,17 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
     }, [isPlaying, speed, index, nextFrame, setCurrentIndex, timeline, transitionsAt]);
 
     const value: IReplayContextType = useMemo(() => ({
-        gameState, connectedPlayer: perspective, getOpponent, ongoingEffects: null,
+        gameState, connectedPlayer: perspective, getOpponent, ongoingEffects,
         source: replay, file, timeline, header: file.header, warnings: replay.warnings,
         sourceView, view, viewChoices, setView,
         currentIndex: index, totalFrames, board, prevBoard, replayId,
         names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
+        deckNow, activeEffects, spentAbilities, fileNotes,
         clip, setClipStart, setClipEnd, clearClip,
         play, pause, isPlaying, speed, setSpeed, animate, setAnimate,
         stepForward, stepBack, seekTo, seekToSeq,
         bottomSeat, togglePerspective, currentPerspective: perspective,
-    }), [gameState, perspective, getOpponent, replay, file, timeline, sourceView, view, viewChoices, setView,
+    }), [gameState, perspective, getOpponent, ongoingEffects, deckNow, activeEffects, spentAbilities, fileNotes, replay, file, timeline, sourceView, view, viewChoices, setView,
         index, totalFrames, board, prevBoard, replayId, names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
         clip, setClipStart, setClipEnd, clearClip, play, pause, isPlaying, speed, setSpeed, animate,
         stepForward, stepBack, seekTo, seekToSeq, bottomSeat, togglePerspective]);

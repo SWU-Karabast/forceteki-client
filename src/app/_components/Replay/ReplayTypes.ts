@@ -1,5 +1,6 @@
 import type React from 'react';
 import type { SxProps, Theme } from '@mui/material';
+import type { Seat } from '@swupgn/format';
 import type { OpenedReplay } from '@/app/_utils/swupgnOpen';
 import type { StepStory } from '@/app/_utils/swupgnStory';
 
@@ -64,4 +65,10 @@ export interface IReplayAnimatorProps {
 export interface IReplayPanelProps {
     collapsed: boolean;
     setCollapsed: (collapsed: boolean) => void;
+}
+
+export interface ISeatDeckProps {
+    seat: Seat;
+    name: string;
+    reveal: boolean;
 }

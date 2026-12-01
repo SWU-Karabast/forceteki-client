@@ -2,25 +2,29 @@
 import React, { useState } from 'react';
 import { Box, Typography, IconButton, Tooltip, Snackbar, Button } from '@mui/material';
 import {
-    ChevronRight, ChevronLeft, FormatListBulleted, MenuBookOutlined,
+    ChevronRight, ChevronLeft, FormatListBulleted, MenuBookOutlined, StyleOutlined,
     LinkOutlined, FileDownloadOutlined, DescriptionOutlined,
     ContentCut, FirstPage, LastPage,
 } from '@mui/icons-material';
 import { useReplay } from '@/app/_contexts/Replay.context';
 import { useReplayAnnotations } from '@/app/_contexts/ReplayAnnotations.context';
 import MovesTab from './MovesTab';
+import FileHealth from './FileHealth';
+import ActiveEffects from './ActiveEffects';
+import DeckTab from './DeckTab';
 import StoryTab from './StoryTab';
 import { formatGameMeta } from '@/app/_utils/replayHeader';
 import { displayText } from '@/app/_utils/displayText';
 import { REPLAY_HEADER_HEIGHT, REPLAY_PANEL_WIDTH, REPLAY_TRANSPORT_HEIGHT } from '@/app/_constants/replayLayout';
 import type { IReplayPanelProps } from './ReplayTypes';
 
-type TabKey = 'story' | 'moves';
+type TabKey = 'story' | 'moves' | 'deck';
 // `short` is the name printed under the icon in the open panel (7 columns of ~40px on a phone);
 // `label` is the full name for the tooltip and screen readers.
 const TABS: { key: TabKey; label: string; short: string; Icon: React.ElementType; Body: React.FC }[] = [
     { key: 'story', label: 'Story', short: 'Story', Icon: MenuBookOutlined, Body: StoryTab },
     { key: 'moves', label: 'Moves', short: 'Moves', Icon: FormatListBulleted, Body: MovesTab },
+    { key: 'deck', label: 'Deck', short: 'Deck', Icon: StyleOutlined, Body: DeckTab },
 ];
 
 const PANEL_BG = 'rgba(8,11,17,0.94)';
@@ -107,6 +111,14 @@ const ReplayPanel: React.FC<IReplayPanelProps> = ({ collapsed, setCollapsed }) =
                 </Box>
                 <Tooltip title="Collapse panel"><IconButton size="small" onClick={() => setCollapsed(true)} sx={styles.actionButton}><ChevronRight /></IconButton></Tooltip>
             </Box>
+
+            {/* What the validator and the header say about the file. */}
+            <Box sx={styles.fileHealth}>
+                <FileHealth />
+            </Box>
+
+            {/* What is in force at this step: lasting effects, spent limited abilities. */}
+            <ActiveEffects />
 
             {/* Action toolbar (share / download / clip) */}
             <Box sx={styles.toolbar}>
@@ -216,6 +228,11 @@ const styles = {
     },
     actionButton: {
         color: 'rgba(255,255,255,0.7)',
+    },
+    fileHealth: {
+        px: 1.5,
+        py: 0.75,
+        borderBottom: BORDER,
     },
     toolbar: {
         display: 'flex',
