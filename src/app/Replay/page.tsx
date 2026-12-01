@@ -1,12 +1,16 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { Box, Card, Grid, Typography, IconButton } from '@mui/material';
+import { Box, Card, Grid, Typography, IconButton, useTheme } from '@mui/material';
 import { CloseOutlined } from '@mui/icons-material';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { Header } from '@swupgn/format';
 import { ReplayProvider, useReplay } from '@/app/_contexts/Replay.context';
+import { ReplayAnnotationsProvider } from '@/app/_contexts/ReplayAnnotations.context';
 import FileUpload from '@/app/_components/Replay/FileUpload';
 import TransportControls from '@/app/_components/Replay/TransportControls';
+import ReplayPanel from '@/app/_components/Replay/ReplayPanel';
+import LastActionCaption from '@/app/_components/Replay/LastActionCaption';
+import ReplayAnimator from '@/app/_components/Replay/ReplayAnimator';
 import BoardChevrons from '@/app/_components/Replay/BoardChevrons';
 import RecentReplays from '@/app/_components/Replay/RecentReplays';
 import OpponentCardTray from '@/app/_components/Gameboard/OpponentCardTray/OpponentCardTray';
@@ -103,6 +107,12 @@ function ReplayBoardContent() {
     // The animator's coordinate space: <main> holds BOTH trays and the board, so a
     // hand -> arena flight measures in one frame of reference.
     const mainRef = useRef<HTMLElement>(null);
+    const theme = useTheme();
+    // Collapsed by default below md: there the panel overlays the board (88vw on a phone,
+    // 360px on a small tablet, 40-60% of the board), and only from md up does <main> narrow
+    // to sit beside it. Same breakpoint as styles.main's `md`, so the two rules cannot split.
+    const [panelCollapsed, setPanelCollapsed] = useState(() =>
+        typeof window !== 'undefined' && window.matchMedia(theme.breakpoints.down('md').replace(/^@media\s*/, '')).matches);
 
     if (!gameState?.players) {
         return (
@@ -120,7 +130,7 @@ function ReplayBoardContent() {
                 <Box
                     component="main"
                     ref={mainRef}
-                    sx={styles.main(true)}
+                    sx={styles.main(panelCollapsed)}
                 >
                     <ReplayHeader header={header} />
                     {/* Trays mirror the live GameBoard ratios (opponent 15dvh /
@@ -137,9 +147,12 @@ function ReplayBoardContent() {
                         <PlayerCardTray trayPlayer={connectedPlayer} />
                     </Box>
                     <BoardChevrons />
+                    <ReplayAnimator containerRef={mainRef} />
                 </Box>
                 <PopupShell sidebarOpen={false} />
             </Grid>
+            <ReplayPanel collapsed={panelCollapsed} setCollapsed={setPanelCollapsed} />
+            <LastActionCaption panelOpen={!panelCollapsed} />
             <TransportControls />
         </>
     );
@@ -148,7 +161,10 @@ function ReplayBoardContent() {
 function ReplayBoard({ replay, replayId, initialStep, clipStart, clipEnd }: IReplayBoardProps) {
     return (
         <ReplayProvider replay={replay} replayId={replayId} initialStep={initialStep} clipStart={clipStart} clipEnd={clipEnd}>
-            <ReplayBoardContent />
+            {/* Notes are about the file as opened, whichever view of it is on screen. */}
+            <ReplayAnnotationsProvider file={replay.file} replayId={replayId}>
+                <ReplayBoardContent />
+            </ReplayAnnotationsProvider>
         </ReplayProvider>
     );
 }

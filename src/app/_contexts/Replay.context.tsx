@@ -12,7 +12,12 @@ import { cardNames, entityName, type CardNames } from '@/app/_utils/swupgnNames'
 import { StepTimeline, type StepBoard } from '@/app/_utils/swupgnTimeline';
 import { viewOf, type FileView, type OpenedReplay } from '@/app/_utils/swupgnOpen';
 import { chapterMarks as chapterMarksOf, formatRoundPhase, type ChapterMark } from '@/app/_utils/replayPosition';
-import { SPEEDS, STEP_HOLD_MS } from '@/app/_utils/replayTiming';
+import { SPEEDS, dwellMs } from '@/app/_utils/replayTiming';
+import { attackOfStep, stepTransitions, type Transition } from '@/app/_utils/replayTransitions';
+import { changedKeys, diffBoards, type BoardChange } from '@/app/_utils/swupgnChanges';
+import { buildStory, storyText, type StepStory } from '@/app/_utils/swupgnStory';
+import { parseSetId } from '@/app/_utils/swupgnBoardAdapter';
+import { triggerBlobDownload, sanitizeFilename } from '@/app/_utils/downloadBlob';
 import { readPrefs, PREFS_KEY, DEFAULT_PREFS } from '@/app/_utils/replayPrefs';
 import { resolveStepRef } from '@/app/_utils/replayDeepLink';
 import { ReplayContext } from '@/app/_contexts/ReplayContextCore';
@@ -60,6 +65,22 @@ export interface IReplayContextType {
 
     /** An entity's name as it reads at frame `index` (the current one by default); "a card" when the file does not identify it. */
     nameOfEntity: (key: string | number, index?: number) => string;
+
+    /**
+     * Each step's story: the file's blocks in the SDK's words when it has them, else what
+     * changed on the board. `stepStory` is the current step's.
+     */
+    story: StepStory[];
+    stepStory: StepStory;
+
+    /** What changed on the board between the step before and the current one. */
+    changes: BoardChange[];
+
+    /** What moves on screen going into frame `index` (the animator, the autoplay hold). */
+    transitionsAt: (index: number) => Transition[];
+
+    /** Download the game as plain text: the SDK's `render` of the blocks, or the board changes. */
+    downloadTextLog: () => void;
 
     /** Round and phase boundaries, as scrubber marks, and a frame's "Round 2, Action Phase". */
     chapterMarks: ChapterMark[];
@@ -219,10 +240,52 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
     const positionLabel = useCallback((i: number) => formatRoundPhase(timeline.steps[i]), [timeline]);
 
     const perspective = SEAT_TO_ID[bottomSeat];
+
+    // The story of every step, once per file on screen.
+    const story = useMemo(() => buildStory(file, timeline, (seat) => SEAT_TO_ID[seat]), [file, timeline]);
+    const stepStory = story[index];
+    const changes = useMemo(() => diffBoards(prevBoard, board), [prevBoard, board]);
+    const blocks = useMemo(() => timeline.blocksOf(index), [timeline, index]);
+    const transitionsAt = useCallback((i: number): Transition[] => {
+        if (!Number.isInteger(i) || i <= 0 || i >= timeline.length) return [];
+        const before = timeline.at(i - 1);
+        const after = timeline.at(i);
+        return stepTransitions(diffBoards(before, after), timeline.blocksOf(i), before, after);
+    }, [timeline]);
+
+    // The card last played, as the live board previews it: only a `play` block says a card was
+    // played, so a file without blocks shows none. One pass, since a step shows the last play at or before it.
+    const lastPlayedByStep = useMemo(() => {
+        const out: Array<{ set: string; number: number } | undefined> = new Array(timeline.length).fill(undefined);
+        if (!timeline.hasBlocks) return out;
+        let last: { set: string; number: number } | undefined;
+        for (let i = 0; i < timeline.length; i++) {
+            const plays = timeline.blocksOf(i).filter((b) => b.kind === 'play' && b.src !== undefined);
+            if (plays.length) {
+                const entities = timeline.at(i).board.entities;
+                for (const b of plays) last = parseSetId(entities[String(b.src)]?.card) ?? last;
+            }
+            out[i] = last;
+        }
+        return out;
+    }, [timeline]);
+
     const gameState = useMemo(() => {
-        const opts: AdaptOptions = {};
+        // Glow what the step was about: the entities its blocks name, or the ones that changed.
+        const named = blocks.flatMap((b) => [b.src, ...(b.targets ?? [])]).filter((k) => k !== undefined).map(String);
+        const highlight = new Set((named.length ? named : changedKeys(changes, board)).filter((k) => Object.prototype.hasOwnProperty.call(board.board.entities, k)));
+        const opts: AdaptOptions = {
+            highlight,
+            attack: attackOfStep(blocks),
+            lastPlayedCard: lastPlayedByStep[index],
+        };
         return adaptBoard(board, file, SEAT_TO_ID, opts);
-    }, [board, file]);
+    }, [board, file, blocks, changes, lastPlayedByStep, index]);
+
+    const downloadTextLog = useCallback(() => {
+        const blob = new Blob([storyText(file, timeline, story)], { type: 'text/plain' });
+        triggerBlobDownload(blob, sanitizeFilename(`${file.header.P1 || 'Player 1'}-vs-${file.header.P2 || 'Player 2'}.txt`));
+    }, [file, timeline, story]);
 
     const getOpponent = useCallback((p: string) => (p === P1 ? P2 : P1), []);
     const togglePerspective = useCallback(() => setBottomSeat((s) => (s === 1 ? 2 : 1)), []);
@@ -262,22 +325,26 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
         // A clip loops within [start, end]; normal playback runs to the end and stops.
         const next = nextFrame(index);
         if (next === null) { setIsPlaying(false); return; }
-        const t = setTimeout(() => setCurrentIndex(next), Math.round(STEP_HOLD_MS / (speed > 0 ? speed : 1)));
+        // The hold is timed for the step ON SCREEN, whose animation is playing now, plus a pause
+        // when the turn passes to the other seat.
+        const handoff = next > index && timeline.steps[next]?.active !== undefined && timeline.steps[index]?.active !== undefined
+            && timeline.steps[next].active !== timeline.steps[index].active;
+        const t = setTimeout(() => setCurrentIndex(next), dwellMs(transitionsAt(index), handoff, speed));
         return () => clearTimeout(t);
-    }, [isPlaying, speed, index, nextFrame, setCurrentIndex]);
+    }, [isPlaying, speed, index, nextFrame, setCurrentIndex, timeline, transitionsAt]);
 
     const value: IReplayContextType = useMemo(() => ({
         gameState, connectedPlayer: perspective, getOpponent, ongoingEffects: null,
         source: replay, file, timeline, header: file.header, warnings: replay.warnings,
         sourceView, view, viewChoices, setView,
         currentIndex: index, totalFrames, board, prevBoard, replayId,
-        names, nameOfEntity, chapterMarks, positionLabel,
+        names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
         clip, setClipStart, setClipEnd, clearClip,
         play, pause, isPlaying, speed, setSpeed, animate, setAnimate,
         stepForward, stepBack, seekTo, seekToSeq,
         bottomSeat, togglePerspective, currentPerspective: perspective,
     }), [gameState, perspective, getOpponent, replay, file, timeline, sourceView, view, viewChoices, setView,
-        index, totalFrames, board, prevBoard, replayId, names, nameOfEntity, chapterMarks, positionLabel,
+        index, totalFrames, board, prevBoard, replayId, names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
         clip, setClipStart, setClipEnd, clearClip, play, pause, isPlaying, speed, setSpeed, animate,
         stepForward, stepBack, seekTo, seekToSeq, bottomSeat, togglePerspective]);
 

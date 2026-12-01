@@ -16,13 +16,13 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
     setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
-/** Download a .swupgn under its `<p1>-vs-<p2>.swupgn` name with the format's own MIME type. */
-/** The .swupgn media type, used for every replay file this client saves. */
-export const SWU_PGN_MIME = 'application/vnd.swu-pgn';
+/** The .swupgn media type (SWU-PGN SPEC §18), used for every replay file this client saves. */
+export const SWU_PGN_MIME = 'text/x-swu-pgn';
 
-export function downloadSwuPgn(doc: { header: { p1: string; p2: string } }, text: string): void {
+/** Download a .swupgn under its `<P1>-vs-<P2>.swupgn` name with the format's own media type. */
+export function downloadSwuPgn(header: { P1?: string; P2?: string }, text: string): void {
     const blob = new Blob([text], { type: SWU_PGN_MIME });
-    triggerBlobDownload(blob, sanitizeFilename(`${doc.header.p1}-vs-${doc.header.p2}.swupgn`));
+    triggerBlobDownload(blob, sanitizeFilename(`${header.P1 || 'Player 1'}-vs-${header.P2 || 'Player 2'}.swupgn`));
 }
 
 /** Reduce an arbitrary label to a safe download filename (alnum, dot, dash). */
