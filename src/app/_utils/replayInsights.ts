@@ -1,0 +1,265 @@
+import type { BlockRecord, Entity, Seat, SwuPgnFile } from '@swupgn/format';
+import { seatOf } from './swupgnBoardAdapter';
+import { changeLines, diffBoards, type BoardChange, type WordContext } from './swupgnChanges';
+import { cardNames, entityName } from './swupgnNames';
+import type { StepTimeline } from './swupgnTimeline';
+
+/**
+ * What the review tabs read out of a file: resource choices, recorded choices, key moments, a
+ * resourcing report and a digest per round.
+ *
+ * Two kinds of number, kept apart:
+ *  - Board facts: how many resources a seat has, how many are exhausted when the action phase
+ *    ends, which card is in the resource row now and was in the hand before. Any file has
+ *    these.
+ *  - Counts of things done: cards played, drawn, discarded, resources paid. These are counted
+ *    from blocks and from nothing else (SPEC §13.1): a played event that moves to the discard
+ *    pile is not a discard, and a move into a zone does not say why it happened. A file with no
+ *    blocks has none of these counts, and the report says "not recorded", never zero.
+ */
+const SEATS: readonly Seat[] = [1, 2];
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+/** Every step's changes, once per timeline. */
+const changesCache = new WeakMap<StepTimeline, BoardChange[][]>();
+export function allChanges(timeline: StepTimeline): BoardChange[][] {
+    const cached = changesCache.get(timeline);
+    if (cached) return cached;
+    const out: BoardChange[][] = [];
+    for (let i = 0; i < timeline.length; i++) out.push(diffBoards(i > 0 ? timeline.at(i - 1) : undefined, timeline.at(i)));
+    changesCache.set(timeline, out);
+    return out;
+}
+
+// ---- Resource choices ----------------------------------------------------------------------
+
+/** A card that went from a hand into the resource row, with the hand it was in. */
+export interface ResourceChoice {
+    index: number;
+    seat: Seat;
+    round: number | undefined;
+
+    /** The card, as an entity key on the board at `index`. */
+    key: string;
+
+    /** The hand it left, as entity keys on the board at `index - 1`, the card itself included. */
+    handBefore: string[];
+}
+
+/**
+ * The cards each seat put into its resource row from a hand this file shows, each with the
+ * hand it was chosen from. Read off two boards: the card is in the hand on one and in the row
+ * on the next. The other seat's choices in a perspective file are not here: that file shows a
+ * face-down card arriving, not which card or what it was chosen over.
+ */
+export function resourceChoices(timeline: StepTimeline): ResourceChoice[] {
+    const out: ResourceChoice[] = [];
+    allChanges(timeline).forEach((changes, index) => {
+        for (const c of changes) {
+            if (c.kind !== 'move' || c.from !== 'hand' || c.to !== 'resource' || !c.seat) continue;
+            const before = timeline.at(index - 1);
+            const hand = Object.keys(before.board.entities)
+                .filter((k) => before.board.entities[k].zone === 'hand' && seatOf(before.board.entities[k]) === c.fromSeat)
+                .sort((x, y) => (before.arrival[x] ?? 0) - (before.arrival[y] ?? 0));
+            out.push({ index, seat: c.seat, round: timeline.steps[index].round, key: c.key, handBefore: hand });
+        }
+    });
+    return out;
+}
+
+// ---- Recorded choices (blocks only) --------------------------------------------------------
+
+export interface RecordedChoice {
+    index: number;
+    seat: Seat | undefined;
+    kind: 'choice' | 'search' | 'mulligan';
+    text: string;
+}
+
+/**
+ * The choices a file's blocks record: a `choice` (a mode, a yes or no, a number, an order), a
+ * `search` (what was looked at and what was taken) and a `mulligan` decision. A file with no
+ * blocks records none, and nothing on a board says a choice was made or what it was between.
+ * `null` then, which is "not recorded", not "no choices".
+ */
+export function recordedChoices(file: SwuPgnFile, timeline: StepTimeline, seatName: (seat: Seat) => string): RecordedChoice[] | null {
+    if (!timeline.hasBlocks) return null;
+    const names = cardNames(file);
+    const out: RecordedChoice[] = [];
+    for (let index = 0; index < timeline.length; index++) {
+        const blocks = timeline.blocksOf(index).filter((b) => b.kind === 'choice' || b.kind === 'search' || b.kind === 'mulligan');
+        if (!blocks.length) continue;
+        // A block names entities that exist when it is written ([W-37]); by the step's end some
+        // are gone again (a searched card back in the deck was created and removed inside the
+        // step). The boards on either side name the ones that stayed; for the rest, the identity
+        // is the `card` of the entity's own `create` or `reveal` in this step group.
+        const before = index > 0 ? timeline.at(index - 1).board.entities : {};
+        const after = timeline.at(index).board.entities;
+        const inGroup = new Map<string, string>();
+        for (const r of timeline.group(index)) {
+            if ((r.t === 'create' || r.t === 'reveal') && typeof r.card === 'string') inGroup.set(String(r.e), r.card);
+        }
+        const ref = (id: unknown): string => {
+            if (id === 'p1' || id === 'p2') return seatName(id === 'p1' ? 1 : 2);
+            const key = String(id);
+            const e: Entity | undefined = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : Object.prototype.hasOwnProperty.call(before, key) ? before[key] : undefined;
+            const card = inGroup.get(key);
+            return entityName(e ?? (card !== undefined ? { card, a: {} } : undefined), names);
+        };
+        const list = (ids: unknown[] | undefined): string => (ids?.length ? ids.slice(0, 20).map(ref).join(', ') : '');
+        for (const b of blocks) out.push({ index, seat: b.p === 1 || b.p === 2 ? b.p : undefined, kind: b.kind as RecordedChoice['kind'], text: choiceText(b, list, ref, seatName) });
+    }
+    return out;
+}
+
+function choiceText(b: BlockRecord, list: (ids: unknown[] | undefined) => string, ref: (id: unknown) => string, seatName: (seat: Seat) => string): string {
+    const who = b.p === 1 || b.p === 2 ? seatName(b.p) : 'A player';
+    const src = b.src !== undefined ? ` (${ref(b.src)})` : '';
+    if (b.kind === 'mulligan') return b.amount ? `${who} takes a mulligan` : `${who} keeps their hand`;
+    if (b.kind === 'search') {
+        const seen = list(b.options);
+        const took = list(b.targets);
+        return `${who} searches${src}: ${seen ? `sees ${seen}` : `looks at ${b.amount ?? 'some'} cards`}; ${took ? `takes ${took}` : 'takes nothing this file shows'}`;
+    }
+    const chose = list(b.targets) || (typeof b.amount === 'number' ? String(b.amount) : '') || (typeof b.text === 'string' ? b.text : '');
+    const from = list(b.options);
+    return `${who} chooses${src}${chose ? `: ${chose}` : ''}${from ? ` (from ${from})` : ''}`;
+}
+
+// ---- Key moments ---------------------------------------------------------------------------
+
+export interface KeyMoment {
+    index: number;
+    round: number | undefined;
+    kind: 'damage' | 'leftPlay' | 'deploy' | 'initiative' | 'result';
+    text: string;
+}
+
+/**
+ * The swingy moments, read off the boards so every file has them: a hit of `bigDamage` or more,
+ * a unit that left play, a leader deployed, the initiative taken, the game's result. Each is a
+ * fact two boards show and is worded as one.
+ */
+export function keyMoments(file: SwuPgnFile, timeline: StepTimeline, seatName: (seat: Seat) => string, bigDamage = 4): KeyMoment[] {
+    const ctx: WordContext = { names: cardNames(file), seatName };
+    const out: KeyMoment[] = [];
+    allChanges(timeline).forEach((changes, index) => {
+        if (index === 0) return;
+        const prev = timeline.at(index - 1);
+        const next = timeline.at(index);
+        const say = (c: BoardChange): string => changeLines([c], prev, next, ctx)[0]?.text ?? '';
+        const round = timeline.steps[index].round;
+        for (const c of changes) {
+            const inPlay = (z: string | undefined) => z === 'ground' || z === 'space';
+            if (c.kind === 'damage' && c.delta >= bigDamage) out.push({ index, round, kind: 'damage', text: say(c) });
+            else if (c.kind === 'move' && inPlay(c.from) && c.to === 'discard' && prev.board.entities[c.key]?.parent === undefined) out.push({ index, round, kind: 'leftPlay', text: say(c) });
+            else if (c.kind === 'deploy' && c.deployed) out.push({ index, round, kind: 'deploy', text: say(c) });
+            else if (c.kind === 'initiativeTaken' && c.now) out.push({ index, round, kind: 'initiative', text: say(c) });
+            else if (c.kind === 'result') out.push({ index, round, kind: 'result', text: say(c) });
+        }
+    });
+    return out;
+}
+
+// ---- Resourcing report ---------------------------------------------------------------------
+
+export interface RoundResourcing {
+    seat: Seat;
+    round: number;
+
+    /** The first step of the round's action phase, to seek to. */
+    index: number;
+
+    /** Resources in the seat's row when the round's action phase ends (the board). */
+    pool: number | null;
+
+    /** Of those, how many are exhausted then, and how many are still ready: resources left unspent. */
+    exhausted: number | null;
+    unspent: number | null;
+
+    /** From blocks only; `null` when the file has none. */
+    played: number | null;
+    paid: number | null;
+    drawn: number | null;
+    resourced: number | null;
+    discarded: number | null;
+}
+
+export interface ResourcingReport {
+    rounds: number[];
+    byRound: RoundResourcing[];
+
+    /** Whether the played/paid/drawn/resourced/discarded counts exist: the file has blocks. */
+    hasCounts: boolean;
+}
+
+/** Sum of a block's `amount` when its contract defines one, else one per block. */
+const amountOf = (b: BlockRecord): number => (typeof b.amount === 'number' && b.amount >= 0 ? b.amount : 0);
+
+export function resourcingReport(timeline: StepTimeline): ResourcingReport {
+    const hasCounts = timeline.hasBlocks;
+    const cells = new Map<string, RoundResourcing>();
+    const rounds: number[] = [];
+    const cell = (seat: Seat, round: number, index: number): RoundResourcing => {
+        const key = `${round}:${seat}`;
+        let c = cells.get(key);
+        if (!c) {
+            c = {
+                seat, round, index, pool: null, exhausted: null, unspent: null,
+                played: hasCounts ? 0 : null, paid: hasCounts ? 0 : null, drawn: hasCounts ? 0 : null, resourced: hasCounts ? 0 : null, discarded: hasCounts ? 0 : null,
+            };
+            cells.set(key, c);
+            if (!rounds.includes(round)) rounds.push(round);
+        }
+        return c;
+    };
+    for (let index = 0; index < timeline.length; index++) {
+        const step = timeline.steps[index];
+        if (step.round === undefined || step.phase === 'setup') continue;
+        for (const seat of SEATS) cell(seat, step.round, index);
+        // The board at the last step of the action phase is the round's spending, as it stood.
+        if (step.phase === 'action') {
+            const entities = timeline.at(index).board.entities;
+            for (const seat of SEATS) {
+                const row = Object.values(entities).filter((e) => e.zone === 'resource' && seatOf(e) === seat);
+                const c = cell(seat, step.round, index);
+                c.pool = row.length;
+                c.exhausted = row.filter((e) => e.a.exhausted === true).length;
+                c.unspent = c.pool - c.exhausted;
+            }
+        }
+        if (!hasCounts) continue;
+        for (const b of timeline.blocksOf(index)) {
+            if (b.p !== 1 && b.p !== 2) continue;
+            const c = cell(b.p, step.round, index);
+            if (b.kind === 'play') {
+                c.played = (c.played ?? 0) + 1;
+                c.paid = (c.paid ?? 0) + (num(b.amount) ?? 0);
+            } else if (b.kind === 'draw') c.drawn = (c.drawn ?? 0) + amountOf(b);
+            else if (b.kind === 'resource') c.resourced = (c.resourced ?? 0) + amountOf(b);
+            else if (b.kind === 'discard') c.discarded = (c.discarded ?? 0) + amountOf(b);
+        }
+    }
+    return { rounds, byRound: [...cells.values()], hasCounts };
+}
+
+// ---- Round digests -------------------------------------------------------------------------
+
+export interface RoundDigest {
+    round: number;
+    index: number;
+    perSeat: Partial<Record<Seat, RoundResourcing>>;
+    moments: KeyMoment[];
+}
+
+/** One entry per round: each seat's resourcing row and the key moments that fell in it. */
+export function roundDigests(file: SwuPgnFile, timeline: StepTimeline, seatName: (seat: Seat) => string): RoundDigest[] {
+    const report = resourcingReport(timeline);
+    const moments = keyMoments(file, timeline, seatName);
+    return report.rounds.map((round) => {
+        const rows = report.byRound.filter((r) => r.round === round);
+        const perSeat: Partial<Record<Seat, RoundResourcing>> = {};
+        for (const r of rows) perSeat[r.seat] = r;
+        return { round, index: Math.min(...rows.map((r) => r.index)), perSeat, moments: moments.filter((m) => m.round === round) };
+    });
+}

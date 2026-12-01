@@ -1,30 +1,40 @@
 'use client';
 import React, { useState } from 'react';
-import { Box, Typography, IconButton, Tooltip, Snackbar, Button } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip, Snackbar, CircularProgress, Button } from '@mui/material';
 import {
-    ChevronRight, ChevronLeft, FormatListBulleted, MenuBookOutlined, StyleOutlined,
+    ChevronRight, ChevronLeft, FormatListBulleted, BarChartOutlined, CallSplitOutlined, MenuBookOutlined, StyleOutlined,
+    ViewDayOutlined, ChatBubbleOutline,
     LinkOutlined, FileDownloadOutlined, DescriptionOutlined,
-    ContentCut, FirstPage, LastPage,
+    ContentCut, FirstPage, LastPage, MovieCreationOutlined,
 } from '@mui/icons-material';
 import { useReplay } from '@/app/_contexts/Replay.context';
 import { useReplayAnnotations } from '@/app/_contexts/ReplayAnnotations.context';
+import { downloadClipWebm } from '@/app/_utils/exportClipWebm';
 import MovesTab from './MovesTab';
 import FileHealth from './FileHealth';
 import ActiveEffects from './ActiveEffects';
 import DeckTab from './DeckTab';
 import StoryTab from './StoryTab';
+import ResourcingReport from './ResourcingReport';
+import DecisionReview from './DecisionReview';
+import TurnDigests from './TurnDigests';
+import DiscussionTab from './DiscussionTab';
 import { formatGameMeta } from '@/app/_utils/replayHeader';
 import { displayText } from '@/app/_utils/displayText';
 import { REPLAY_HEADER_HEIGHT, REPLAY_PANEL_WIDTH, REPLAY_TRANSPORT_HEIGHT } from '@/app/_constants/replayLayout';
 import type { IReplayPanelProps } from './ReplayTypes';
 
-type TabKey = 'story' | 'moves' | 'deck';
+type TabKey = 'story' | 'moves' | 'deck' | 'resourcing' | 'decisions' | 'digest' | 'discussion';
 // `short` is the name printed under the icon in the open panel (7 columns of ~40px on a phone);
 // `label` is the full name for the tooltip and screen readers.
 const TABS: { key: TabKey; label: string; short: string; Icon: React.ElementType; Body: React.FC }[] = [
     { key: 'story', label: 'Story', short: 'Story', Icon: MenuBookOutlined, Body: StoryTab },
     { key: 'moves', label: 'Moves', short: 'Moves', Icon: FormatListBulleted, Body: MovesTab },
     { key: 'deck', label: 'Deck', short: 'Deck', Icon: StyleOutlined, Body: DeckTab },
+    { key: 'resourcing', label: 'Resourcing', short: 'Res.', Icon: BarChartOutlined, Body: ResourcingReport },
+    { key: 'decisions', label: 'Decisions', short: 'Picks', Icon: CallSplitOutlined, Body: DecisionReview },
+    { key: 'digest', label: 'Digest', short: 'Digest', Icon: ViewDayOutlined, Body: TurnDigests },
+    { key: 'discussion', label: 'Discussion', short: 'Notes', Icon: ChatBubbleOutline, Body: DiscussionTab },
 ];
 
 const PANEL_BG = 'rgba(8,11,17,0.94)';
@@ -32,8 +42,8 @@ const BORDER = '1px solid rgba(255,255,255,0.1)';
 
 const ReplayPanel: React.FC<IReplayPanelProps> = ({ collapsed, setCollapsed }) => {
     const {
-        source, totalFrames, replayId, currentIndex, timeline, downloadTextLog,
-        clip, setClipStart, setClipEnd, clearClip,
+        source, file, totalFrames, replayId, currentIndex, timeline, downloadTextLog,
+        clip, setClipStart, setClipEnd, clearClip, story, transitionsAt,
     } = useReplay();
     const { downloadWithAnnotations } = useReplayAnnotations();
     // The opened file's header: a share link and the file's meta line are about the file, not the view on screen.
@@ -41,6 +51,7 @@ const ReplayPanel: React.FC<IReplayPanelProps> = ({ collapsed, setCollapsed }) =
     const gameMeta = formatGameMeta(header);
     const [tab, setTab] = useState<TabKey>('moves');
     const [snack, setSnack] = useState<string | null>(null);
+    const [recording, setRecording] = useState(false);
 
     if (totalFrames === 0) return null;
 
@@ -68,6 +79,21 @@ const ReplayPanel: React.FC<IReplayPanelProps> = ({ collapsed, setCollapsed }) =
             'Clip link copied — send the .swupgn with it, the replay lives in your browser');
     };
     const downloadNotes = () => downloadWithAnnotations();
+    // The clip records the view on screen: a seat's view of a full record exports that view.
+    const exportWebm = async () => {
+        if (recording) return;
+        setRecording(true);
+        try {
+            await downloadClipWebm({
+                file, timeline, start: clip?.start ?? 0, end: clip?.end ?? totalFrames - 1,
+                captionOf: (i) => story[i]?.label ?? '', transitionsAt,
+            });
+        } catch (e) {
+            setSnack(e instanceof Error ? e.message : 'Clip export failed');
+        } finally {
+            setRecording(false);
+        }
+    };
 
     // Collapsed: a thin rail of tab icons on the right edge; clicking opens to that tab.
     if (collapsed) {
@@ -134,6 +160,7 @@ const ReplayPanel: React.FC<IReplayPanelProps> = ({ collapsed, setCollapsed }) =
                 {/* The span keeps the tooltip alive while the button is disabled, but it also
                     takes the tooltip's aria-label, so the button names itself. */}
                 <Tooltip title="Copy clip link"><span><IconButton size="small" aria-label="Copy clip link" onClick={copyClipLink} disabled={!clip} sx={styles.clipLinkButton(!!clip)}><ContentCut sx={{ fontSize: 16 }} /></IconButton></span></Tooltip>
+                <Tooltip title="Export clip as .webm"><span><IconButton size="small" aria-label="Export clip as webm" onClick={exportWebm} disabled={recording} sx={styles.actionButton}>{recording ? <CircularProgress size={15} sx={styles.spinner} /> : <MovieCreationOutlined sx={{ fontSize: 18 }} />}</IconButton></span></Tooltip>
                 {clip && (
                     <Button size="small" onClick={clearClip} aria-label="Clear clip" sx={styles.clearClip}>
                         clear
@@ -258,6 +285,9 @@ const styles = {
     clipLinkButton: (hasClip: boolean) => ({
         color: hasClip ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.25)',
     }),
+    spinner: {
+        color: 'var(--initiative-blue)',
+    },
     clearClip: {
         minWidth: { xs: 44, md: 0 },
         minHeight: { xs: 44, md: 0 },

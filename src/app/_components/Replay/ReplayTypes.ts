@@ -1,8 +1,10 @@
 import type React from 'react';
 import type { SxProps, Theme } from '@mui/material';
-import type { Seat } from '@swupgn/format';
+import type { Annotation, Seat } from '@swupgn/format';
+import type { ThreadNode } from '@/app/_utils/annotationThreads';
 import type { OpenedReplay } from '@/app/_utils/swupgnOpen';
 import type { StepStory } from '@/app/_utils/swupgnStory';
+import type { RoundResourcing } from '@/app/_utils/replayInsights';
 
 export interface IAnnotationBadgeProps {
     nag?: string;
@@ -71,4 +73,39 @@ export interface ISeatDeckProps {
     seat: Seat;
     name: string;
     reveal: boolean;
+}
+
+// A note carries a client `_id` and `ts` while in the working copy; a file's note carries neither.
+export type Note = Annotation & { _id?: string; ts?: number };
+
+export interface INagPickerProps {
+    value: string;
+    onChange: (v: string) => void;
+}
+
+export interface IComposerProps {
+
+    /** The step the playhead is on: where an empty draft would be posted. */
+    seq: number;
+    onSubmit: (text: string, nag: string, seq: number) => void;
+    withNag?: boolean;
+    placeholder: string;
+    compact?: boolean;
+}
+
+export interface INoteCardProps {
+    node: ThreadNode<Note>;
+    onReply: (parentId: string, seq: number, text: string) => void;
+    onDelete: (id: string) => void;
+    depth?: number;
+}
+
+export interface IPlayerColumnProps {
+    seat: Seat;
+    name: string;
+    rows: RoundResourcing[];
+
+    /** Whether the file has blocks, and so the counts of plays, payments and draws. */
+    hasCounts: boolean;
+    onSeek: (index: number) => void;
 }

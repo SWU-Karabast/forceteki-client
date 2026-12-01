@@ -1,10 +1,10 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import { PlayArrow, DeleteOutline } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 import { listReplays, deleteReplay, StoredReplayMeta } from '@/app/_utils/replayStorage';
-import { formatResult } from '@/app/_utils/replayHeader';
+import { groupReplays, matchHeading } from '@/app/_utils/replayGroups';
 import SeekRow from './SeekRow';
 import { displayText } from '@/app/_utils/displayText';
 
@@ -42,6 +42,10 @@ const RecentReplays: React.FC = () => {
         }
     };
 
+    // Games of one match sit together (the file's Match tag, compared and never shown); each
+    // stored file is still its own row, opened on its own.
+    const groups = useMemo(() => groupReplays(replays), [replays]);
+
     if (!loaded || replays.length === 0) return null;
 
     return (
@@ -55,41 +59,49 @@ const RecentReplays: React.FC = () => {
                 </Typography>
             )}
             <Box sx={styles.list}>
-                {replays.map((r) => (
-                    // Two sibling controls in one row: the open control covers the title and
-                    // meta, and Remove sits beside it rather than inside it, so neither button
-                    // is nested in the other.
-                    <Box
-                        key={r.id}
-                        sx={styles.item}
-                    >
-                        <SeekRow
-                            onClick={() => router.push(`/Replay?id=${encodeURIComponent(r.id)}`)}
-                            label={`Open replay ${displayText(r.player1)} vs ${displayText(r.player2)}`}
-                            sx={styles.openRow}
-                        >
-                            <PlayArrow sx={styles.playIcon} />
-                            <Box sx={styles.details}>
-                                <Typography variant="body2" sx={styles.title}>
-                                    {displayText(r.player1)} vs {displayText(r.player2)}
-                                </Typography>
-                                {r.result && (
-                                    <Typography variant="caption" sx={styles.result}>
-                                        {formatResult(r.result)}
-                                    </Typography>
-                                )}
+                {groups.map((group) => (
+                    <Box key={group.key} sx={group.isMatch ? styles.match : undefined}>
+                        {group.isMatch && (
+                            <Typography variant="caption" sx={styles.matchHeading}>{matchHeading(group)}</Typography>
+                        )}
+                        {group.rows.map(({ meta: r, detail, legacy }) => (
+                            // Two sibling controls in one row: the open control covers the title and
+                            // meta, and Remove sits beside it rather than inside it, so neither button
+                            // is nested in the other.
+                            <Box
+                                key={r.id}
+                                sx={styles.item}
+                            >
+                                <SeekRow
+                                    onClick={() => router.push(`/Replay?id=${encodeURIComponent(r.id)}`)}
+                                    disabled={legacy}
+                                    label={`Open replay ${displayText(r.player1)} vs ${displayText(r.player2)}${detail ? `, ${detail}` : ''}`}
+                                    sx={styles.openRow}
+                                >
+                                    <PlayArrow sx={styles.playIcon(legacy)} />
+                                    <Box sx={styles.details}>
+                                        <Typography variant="body2" sx={styles.title}>
+                                            {displayText(r.player1)} vs {displayText(r.player2)}
+                                        </Typography>
+                                        {detail && (
+                                            <Typography variant="caption" sx={styles.result}>
+                                                {detail}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                    {formatSavedAt(r.savedAt) && (
+                                        <Typography variant="caption" sx={styles.savedAt}>
+                                            {formatSavedAt(r.savedAt)}
+                                        </Typography>
+                                    )}
+                                </SeekRow>
+                                <Tooltip title="Remove">
+                                    <IconButton size="small" aria-label={`Remove replay ${displayText(r.player1)} vs ${displayText(r.player2)}${detail ? `, ${detail}` : ''}`} onClick={() => handleDelete(r.id)} sx={styles.removeButton}>
+                                        <DeleteOutline fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
                             </Box>
-                            {formatSavedAt(r.savedAt) && (
-                                <Typography variant="caption" sx={styles.savedAt}>
-                                    {formatSavedAt(r.savedAt)}
-                                </Typography>
-                            )}
-                        </SeekRow>
-                        <Tooltip title="Remove">
-                            <IconButton size="small" aria-label={`Remove replay ${displayText(r.player1)} vs ${displayText(r.player2)}`} onClick={() => handleDelete(r.id)} sx={styles.removeButton}>
-                                <DeleteOutline fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
+                        ))}
                     </Box>
                 ))}
             </Box>
@@ -119,7 +131,7 @@ const styles = {
         display: 'flex',
         flexDirection: 'column',
         gap: 0.5,
-        maxHeight: 220,
+        maxHeight: 260,
         overflowY: 'auto',
     },
     item: {
@@ -143,9 +155,20 @@ const styles = {
         py: 0.75,
         borderRadius: '6px',
     },
-    playIcon: {
-        color: 'var(--initiative-blue)',
+    playIcon: (legacy: boolean) => ({
+        color: legacy ? 'rgba(255,255,255,0.25)' : 'var(--initiative-blue)',
         fontSize: '1.1rem',
+    }),
+    match: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 0.5,
+        pl: 1,
+        borderLeft: '2px solid rgba(0,186,255,0.35)',
+    },
+    matchHeading: {
+        color: 'rgba(255,255,255,0.55)',
+        fontWeight: 700,
     },
     details: {
         flex: 1,
