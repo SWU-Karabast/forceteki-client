@@ -1,3 +1,14 @@
+/**
+ * Whether the server serves a finished game's file. It does not: the SWU-PGN 0.1 server has no
+ * route and no `getGameLog` lobby handler, so until serving exists a file reaches the viewer
+ * by upload only. The request below is kept as written and fails up front with
+ * `NO_GAME_FILE_SERVING`, instead of emitting a message nothing answers and timing out.
+ */
+export const GAME_FILE_SERVING: boolean = false;
+
+/** What a player is told when they ask for the game's file. */
+export const NO_GAME_FILE_SERVING = 'The server does not serve game files yet, so this game cannot be downloaded or opened from here. A .swupgn file can only be opened by uploading it on the Replay page.';
+
 // How long to wait for the lobby's getGameLog ack before giving up.
 export const GAME_LOG_TIMEOUT_MS = 10_000;
 
@@ -35,8 +46,13 @@ export function emitLobby(socket: LobbySocket | null | undefined, args: unknown[
 /**
  * Ask the lobby for this game's .swupgn: the file, or an error for a server error, a missing
  * file, no connection, or no answer within `timeoutMs`. socket.io calls a timed ack once.
+ * While the server serves no files (`serving` false, the default) nothing is sent and the
+ * request rejects at once with `NO_GAME_FILE_SERVING`.
  */
-export function requestGameLog(send: TimedLobbySend, timeoutMs = GAME_LOG_TIMEOUT_MS): Promise<string> {
+export function requestGameLog(send: TimedLobbySend, timeoutMs = GAME_LOG_TIMEOUT_MS, serving = GAME_FILE_SERVING): Promise<string> {
+    if (!serving) {
+        return Promise.reject(new Error(NO_GAME_FILE_SERVING));
+    }
     return new Promise((resolve, reject) => {
         send(['getGameLog', (err: unknown, data?: { swuPgnFile?: string; error?: string }) => {
             if (err) {

@@ -16,7 +16,7 @@ this client talks to over a socket.io websocket plus a REST API. `NEXT_PUBLIC_RO
 npm run dev          # dev server on :3000
 npm run lint         # tsc --noemit && next lint   <- what CI runs; run this before finishing
 npm run lint:fix     # same, with --fix
-npm run test         # vitest (node env): the SWU-PGN reader and replay utils under src/**/__tests__ <- CI runs it too
+npm run test         # vitest (node env): the replay viewer's utils and SWU-PGN conformance under src/**/__tests__ <- CI runs it too
 npm run test:watch   # vitest in watch mode
 npm run gen:card-data  # regenerate public/card-{names,costs,stats}.json from a sibling ../forceteki/test/json (or FORCETEKI_JSON_DIR)
 npm run build        # next build (does NOT lint: eslint.ignoreDuringBuilds is true in next.config.mjs)
@@ -25,11 +25,29 @@ docker compose up    # Adobe S3Mock on :9090, only needed for local cosmetics up
 ```
 
 Node 22.x. Unit tests are vitest (`npm run test`, `vitest.config.ts`, node environment, no DOM): they
-cover the vendored SWU-PGN reader (`src/lib/swupgn/__tests__`, golden vectors under `fixtures/vectors`)
-and the replay viewer's pure utils (`src/app/_utils/__tests__`). UI components have no test harness, so
+cover the replay viewer's pure utils (`src/app/_utils/__tests__`), including the SWU-PGN conformance
+suite, which they read out of the installed SDK package. UI components have no test harness, so
 verification there is `npm run lint`, `npm run build` and manual play against a local backend. CI
-(`.github/workflows/pullrequest.yml`) runs lint, build and the tests. `src/lib/swupgn/VERSION.md` records
-the vendored reader's upstream commit and the client-owned divergences to preserve when re-vendoring.
+(`.github/workflows/pullrequest.yml`) runs lint, build and the tests.
+
+### The SWU-PGN reader is a package, not vendored source
+
+The replay viewer reads **SWU-PGN 0.1** through `@swupgn/format`, the SDK that lives in the server
+repo's `swupgn/` workspace. It is not on npm: it is installed from `vendor/swupgn-format-0.1.0.tgz`
+(`file:` dependency, resolved by `npm ci` everywhere), and `vendor/README.md` records the server
+commit it was packed from and how to update it. Rules that follow from the format:
+
+- The main entry (`parse`, `applyRecord`, `render`, registries) is browser-safe.
+  `@swupgn/format/validate` loads `ajv`: it is imported in one place, lazily, by
+  `_utils/swupgnOpen.ts`. `@swupgn/format/writer` holds `redact` and `serialize`.
+- `openReplay()` in `_utils/swupgnOpen.ts` is the only way a file is opened. It refuses anything the
+  validator does not call `valid`, and a 1.0 pilot file with its own message (`replayRefusal.ts`).
+  There is no converter and no 1.0 reader left in the repo.
+- A frame is a `step`. Only the board at a step is normative, so nothing is shown between two
+  records (`_utils/swupgnTimeline.ts`). Entity ids are opaque and per file: never read meaning into
+  one, and never join two files.
+- Files reach the viewer by upload only. The server serves none, and `gameLogRequest.ts` fails with
+  a message that says so.
 
 ## Architecture
 

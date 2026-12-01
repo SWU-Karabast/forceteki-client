@@ -7,7 +7,7 @@
 // side-by-side resource lineup, the hidden-placeholder pool) carry over verbatim,
 // while everything that reconciled log text against a board diff is gone -- our
 // transitions already say what happened.
-import type { Seat } from '@/lib/swupgn';
+import type { Seat } from '@swupgn/format';
 import type { Point, Snap } from './animPrimitives';
 import { DURATION } from './replayTiming';
 import type { Transition } from './replayTransitions';

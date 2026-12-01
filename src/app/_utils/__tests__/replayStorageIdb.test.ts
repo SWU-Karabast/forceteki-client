@@ -151,7 +151,7 @@ describe('deleteReplay', () => {
     it('removes the replay, its metadata and its notes', async () => {
         const idb = stubIndexedDB({ auto: true });
         await storeReplay('r1', 'raw', { savedAt: 1 });
-        await saveAnnotations('r1', [{ _id: 'n1', ref: 'R1.A.1', text: 'note' }]);
+        await saveAnnotations('r1', [{ _id: 'n1', seq: 3, text: 'note' }]);
         await deleteReplay('r1');
         expect(idb.data('replays').has('r1')).toBe(false);
         expect(idb.data('replayMeta').has('r1')).toBe(false);
@@ -162,7 +162,7 @@ describe('deleteReplay', () => {
 
 // Value: protects=two tabs on the same replay do not overwrite each other's notes, and a note deleted in one tab is not resurrected by a stale tab's next save; fails_when=saveAnnotations puts its array without merging the stored record, or the merge ignores tombstones; why_new=saves were whole-array overwrites; seam=none (stubbed indexedDB global); no_claim=true cross-tab concurrency in a browser
 describe('saveAnnotations merges with the stored notes', () => {
-    const note = (id: string): WorkingAnnotation => ({ _id: id, ref: 'R1.A.1', text: id });
+    const note = (id: string): WorkingAnnotation => ({ _id: id, seq: 3, text: id });
 
     it('keeps notes another tab saved since this one loaded', async () => {
         stubIndexedDB({ auto: true });

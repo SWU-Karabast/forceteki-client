@@ -26,6 +26,7 @@
 		"@mui/icons-material": "^7.3.11",
 		"@mui/material": "^7.3.11",
 		"@svgr/webpack": "^8.1.0",
+		"@swupgn/format": "file:vendor/swupgn-format-0.1.0.tgz",
 		"fflate": "^0.8.2",
 		"html-react-parser": "^5.1.18",
 		"jsonwebtoken": "^9.0.2",

@@ -123,6 +123,18 @@ export interface StoredReplayMeta {
     player2: string;
     result: string;
     savedAt: number;
+
+    /** The file's `Visibility` tag: whose view the file is (SPEC §10.1). Absent on a replay stored before SWU-PGN 0.1. */
+    visibility?: string;
+
+    /** The file's `Date` tag: when the game started. */
+    date?: string;
+
+    /** The file's `Match` tag, an opaque hash that only groups the games of one match. Never shown. */
+    match?: string;
+
+    /** The file's `GameNumber`: which game of its match this is. */
+    gameNumber?: number;
 }
 
 interface StoredReplay {
@@ -142,7 +154,7 @@ const MAX_ID_TRIES = 10;
 export async function storeReplay(
     id: string,
     rawContent: string,
-    meta?: { player1?: string; player2?: string; result?: string; savedAt?: number },
+    meta?: Partial<Omit<StoredReplayMeta, 'id'>>,
 ): Promise<string> {
     const db = await openDB();
     const record: StoredReplay = {
@@ -153,6 +165,10 @@ export async function storeReplay(
             player2: meta?.player2 || 'Player 2',
             result: meta?.result || '',
             savedAt: meta?.savedAt ?? 0,
+            ...(meta?.visibility ? { visibility: meta.visibility } : {}),
+            ...(meta?.date ? { date: meta.date } : {}),
+            ...(meta?.match ? { match: meta.match } : {}),
+            ...(meta?.gameNumber !== undefined ? { gameNumber: meta.gameNumber } : {}),
         },
     };
     return new Promise((resolve, reject) => {

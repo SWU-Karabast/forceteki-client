@@ -4,9 +4,9 @@ import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import { PlayArrow, DeleteOutline } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 import { listReplays, deleteReplay, StoredReplayMeta } from '@/app/_utils/replayStorage';
-import { formatResult } from '@/app/_utils/replayMoves';
+import { formatResult } from '@/app/_utils/replayHeader';
 import SeekRow from './SeekRow';
-import { displayText } from '@/lib/swupgn';
+import { displayText } from '@/app/_utils/displayText';
 
 function formatSavedAt(ts: number): string {
     if (!ts) return '';

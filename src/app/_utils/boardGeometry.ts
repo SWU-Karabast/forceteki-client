@@ -2,7 +2,7 @@
 // everything `planBeat` needs about where things are on screen, read in one pass
 // off a committed frame. Keeping it here (rather than inline in the animator)
 // means the data-card-uuid / data-testid / data-card-type selectors live in exactly one place.
-import type { Seat } from '@/lib/swupgn';
+import type { Seat } from '@swupgn/format';
 import type { Snap } from './animPrimitives';
 import type { Snapshot } from './frameAnimationPlan';
 

@@ -2,9 +2,8 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
 import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
-import { parse, SwuPgnDocument, type ParseNotes } from '@/lib/swupgn';
-import { noEventsMessage, replayTooHeavy } from '@/app/_utils/replayHandoff';
-import { replayErrorMessage } from '@/app/_utils/swupgnFileIssues';
+import { openReplay } from '@/app/_utils/swupgnOpen';
+import { replayErrorMessage } from '@/app/_utils/replayRefusal';
 import type { IFileUploadProps } from './ReplayTypes';
 
 // A real replay is a few hundred KB, zipped or not.
@@ -40,11 +39,9 @@ const FileUpload: React.FC<IFileUploadProps> = ({ onReplayLoaded }) => {
 
         try {
             let rawContent: string;
-            let doc: SwuPgnDocument & ParseNotes;
 
             if (name.endsWith('.swupgn')) {
                 rawContent = await file.text();
-                doc = parse(rawContent);
             } else if (name.endsWith('.zip')) {
                 const buffer = await file.arrayBuffer();
                 const [{ strFromU8 }, { extractReplayFromZip, ReplayTooLargeError }] = await Promise.all([
@@ -65,25 +62,18 @@ const FileUpload: React.FC<IFileUploadProps> = ({ onReplayLoaded }) => {
                     return;
                 }
                 rawContent = strFromU8(decompressed);
-                doc = parse(rawContent);
             } else {
                 fail('Please upload a .swupgn or .zip file.');
                 return;
             }
 
-            if (doc.events.length === 0) {
-                fail(noEventsMessage(doc));
-                return;
-            }
-            const heavy = replayTooHeavy(doc);
-            if (heavy) {
-                fail(heavy);
-                return;
-            }
-            if (current()) onReplayLoaded(doc, rawContent);
+            // Parsed, validated and size-checked in one place; a file the viewer refuses throws
+            // here, a 1.0 pilot file included, and is never stored.
+            const replay = await openReplay(rawContent);
+            if (current()) onReplayLoaded(replay, rawContent);
         } catch (err) {
-            // By the §24 code, never the message: a parse message is free text and may quote the file.
-            fail(replayErrorMessage(err, 'Failed to parse file.'));
+            // By the issue's code, never its message: that is free text and may quote the file.
+            fail(replayErrorMessage(err, 'Failed to read the file.'));
         } finally {
             if (current()) setLoading(false);
         }

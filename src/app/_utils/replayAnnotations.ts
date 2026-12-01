@@ -1,14 +1,17 @@
-import type { Annotation, SwuPgnDocument } from '@/lib/swupgn';
+import type { Annotation, SwuPgnFile } from '@swupgn/format';
 import { openDB, closeWhenSettled, ANNOTATIONS_STORE, REPLAYS_STORE } from './replayStorage';
 
 /**
- * A working-copy annotation: a reader Annotation plus a client-only `_id` for stable
- * React keys and edit/delete targeting. `_id` is stripped before serialize() — it is
- * never part of the .swupgn format. Working notes are kept separate from the file's
- * own doc.annotations (which stay read-only in the app); export merges the two.
+ * A working-copy annotation: a file Annotation (SPEC §14) plus two client-only fields. `_id`
+ * gives stable React keys and edit/delete targeting, and `ts` (epoch milliseconds) orders a
+ * thread while it is being written. Neither is part of the format: an annotation line holds
+ * only `seq`, `text`, `nag`, `by`, `id` and `parent`, so both are left out on export, where a
+ * note's place in the file is its order. Working notes are kept apart from the file's own
+ * annotations (which stay read-only in the app); export appends them.
  */
 export interface WorkingAnnotation extends Annotation {
     _id: string;
+    ts?: number;
 }
 
 interface AnnotationRecord {
@@ -94,31 +97,28 @@ export async function saveAnnotations(
 }
 
 /**
- * Convert a working note to a serializable Annotation. The client `_id` is emitted as the
- * stable `id` so threaded replies (which reference a parent id) survive export/import.
+ * Convert a working note to a file Annotation. The client `_id` is written as the stable `id`
+ * so threaded replies (which name a parent id) survive export and import.
  *
- * Only the fields the client authors go out, never the stored record as a whole: the client
- * writes no what-if `line`, so no STATUS_TOKEN with a reserved name (§15, §23) and no reserved
- * key can reach a file that parse() would then refuse. `text` and `by` are written in Unicode
- * NFC (§15), so two notes that look the same compare the same.
+ * Only the fields the format defines go out, never the stored record as a whole: the schema
+ * allows no other, and the viewer refuses a file that is not valid. `text` and `by` are
+ * written in Unicode NFC (SPEC §14), so two notes that look the same compare the same.
  */
 export function toAnnotation(w: WorkingAnnotation): Annotation {
     return {
-        ref: w.ref,
-        ...(typeof w.ts === 'number' ? { ts: w.ts } : {}),
-        ...(typeof w.nag === 'string' ? { nag: w.nag } : {}),
+        seq: w.seq,
         ...(typeof w.text === 'string' ? { text: w.text.normalize('NFC') } : {}),
-        ...(typeof w.parent === 'string' ? { parent: w.parent } : {}),
+        ...(typeof w.nag === 'string' ? { nag: w.nag } : {}),
         ...(typeof w.by === 'string' ? { by: w.by.normalize('NFC') } : {}),
         id: w.id ?? w._id,
+        ...(typeof w.parent === 'string' ? { parent: w.parent } : {}),
     };
 }
 
 /**
- * Build the document to export: the file's own annotations followed by the working copy
- * (ids stripped). This is what serialize() runs over so shared .swupgn files carry the
- * session's notes. Working notes are appended, never merged into existing file notes.
+ * The file to export: its own annotations, then the working copy. An annotator only adds
+ * notes, after the ones already there, and changes none (SPEC §14).
  */
-export function mergeForExport(doc: SwuPgnDocument, working: WorkingAnnotation[]): SwuPgnDocument {
-    return { ...doc, annotations: [...doc.annotations, ...working.map(toAnnotation)] };
+export function mergeForExport(file: SwuPgnFile, working: WorkingAnnotation[]): SwuPgnFile {
+    return { ...file, annotations: [...file.annotations, ...working.map(toAnnotation)] };
 }

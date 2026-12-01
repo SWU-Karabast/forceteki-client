@@ -4,8 +4,8 @@ import Typography from '@mui/material/Typography';
 import PreferenceButton from './PreferenceButton';
 import { useGame } from '@/app/_contexts/Game.context';
 import { SWU_PGN_MIME, triggerBlobDownload } from '@/app/_utils/downloadBlob';
-import { replayErrorMessage } from '@/app/_utils/swupgnFileIssues';
-import { requestGameLog } from '@/app/_utils/gameLogRequest';
+import { replayErrorMessage } from '@/app/_utils/replayRefusal';
+import { GAME_FILE_SERVING, NO_GAME_FILE_SERVING, requestGameLog } from '@/app/_utils/gameLogRequest';
 import { openLoadingTab, showReplayInTab, type ReplayTab } from '@/app/_utils/replayTab';
 
 function DownloadGameLog() {
@@ -34,6 +34,11 @@ function DownloadGameLog() {
     // socket without the manual disconnect Return Home sends, which in a Bo3 or a pending
     // rematch reads to the server as a player who vanished.
     const handleWatchReplay = () => {
+        // No file to wait for: say so here, without opening a tab only to close it again.
+        if (!GAME_FILE_SERVING) {
+            setError(NO_GAME_FILE_SERVING);
+            return;
+        }
         const tab = openLoadingTab((url, target) => window.open(url, target) as ReplayTab | null);
         if (!tab) {
             setError('Your browser blocked the new tab. Allow pop-ups for this site, or download the file instead.');
