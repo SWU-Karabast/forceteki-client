@@ -27,16 +27,17 @@ export interface StepInfo {
     active?: 1 | 2;
 }
 
-/** A board with the order its entities arrived in, which the board itself does not hold. */
+/** The board at a step, with the one thing its step group says that a board cannot. */
 export interface StepBoard {
     readonly board: Board;
 
     /**
-     * For each entity, the index of the record that put it where it is now (its zone, its
-     * parent, its controller). The board is a map with no order, so the viewer lays a zone out
-     * in the order the file moved things into it. Display order only: never game state.
+     * For each entity this step's group made by revealing a face-down card where it lies: the
+     * key of the face-down entity it replaced. The `remove` and the `create` come together
+     * ([R-03]), which is how a viewer can tell which face-down card it was (SPEC §10.3). The
+     * two ids are otherwise unrelated, and the old one is on the board of the step before only.
      */
-    readonly arrival: Readonly<Record<string, number>>;
+    readonly revealed: Readonly<Record<string, string>>;
 }
 
 /** A checkpoint is kept every this many steps; a seek applies at most this many step groups. */
@@ -65,7 +66,7 @@ const MEMO_SIZE = 8;
 
 const isObject = (r: unknown): r is Record<string, unknown> => typeof r === 'object' && r !== null && !Array.isArray(r);
 
-interface Cursor { index: number; board: Board; arrival: Record<string, number>; live: number }
+interface Cursor { index: number; board: Board; live: number }
 
 export class StepTimeline {
     public readonly steps: readonly StepInfo[];
@@ -76,12 +77,16 @@ export class StepTimeline {
     /** Whether the file has any block at all. A writer writes every block or none ([W-65]). */
     public readonly hasBlocks: boolean;
 
+    /**
+     * Whether the file gives any entity a place in its zone (`pos`). A writer writes it on every
+     * card and token or on none ([W-68]); a file with none says nothing about the order of the
+     * cards in a row or a pile.
+     */
+    public readonly hasPlaces: boolean;
+
     private readonly records: readonly SwuRecord[];
     private readonly every: number;
     private readonly maxEntities: number;
-
-    /** The entity the previous record removed, for the reveal-in-place rule in `applyOne`. */
-    private revealedInPlace: { zone?: string; owner?: number; parent?: unknown; arrival: number } | undefined;
     private readonly bySeq = new Map<number, number>();
     private readonly checkpoints: Cursor[] = [];
     private readonly memo = new Map<number, StepBoard>();
@@ -96,15 +101,19 @@ export class StepTimeline {
         this.every = Math.max(1, Math.floor(options.checkpointEvery ?? CHECKPOINT_EVERY));
         this.maxEntities = options.maxEntities ?? MAX_ENTITIES;
         const steps: StepInfo[] = [];
-        const cur: Cursor = { index: -1, board: emptyBoard(), arrival: {}, live: 0 };
+        const cur: Cursor = { index: -1, board: emptyBoard(), live: 0 };
         let first = 0;
         let hasBlocks = false;
+        let hasPlaces = false;
         let budget = 0;
         for (let i = 0; i < this.records.length; i++) {
             const r = this.records[i];
             this.applyOne(cur, i);
             if (!isObject(r)) {
                 continue;
+            }
+            if ((r.t === 'create' || r.t === 'set') && isObject(r.a) && typeof r.a.pos === 'number') {
+                hasPlaces = true;
             }
             if (r.t === 'block') {
                 hasBlocks = true;
@@ -134,6 +143,7 @@ export class StepTimeline {
         this.steps = steps;
         this.trailingRecords = this.records.length - first;
         this.hasBlocks = hasBlocks;
+        this.hasPlaces = hasPlaces;
         this.cursor = this.checkpoints.length > 0 ? copyCursor(this.checkpoints[0]) : cur;
     }
 
@@ -147,8 +157,8 @@ export class StepTimeline {
     }
 
     /**
-     * The board at frame `index` ([A-17]), with its arrival order. The result is shared with
-     * later callers: treat it as read-only.
+     * The board at frame `index` ([A-17]). The result is shared with later callers: treat it
+     * as read-only.
      */
     public at(index: number): StepBoard {
         if (!Number.isInteger(index) || index < 0 || index >= this.steps.length) {
@@ -169,7 +179,7 @@ export class StepTimeline {
             this.applyOne(cur, i);
         }
         cur.index = index;
-        const out: StepBoard = { board: cloneBoard(cur.board), arrival: { ...cur.arrival } };
+        const out: StepBoard = { board: cloneBoard(cur.board), revealed: this.revealedIn(index) };
         this.memo.set(index, out);
         if (this.memo.size > MEMO_SIZE) {
             this.memo.delete(this.memo.keys().next().value as number);
@@ -188,52 +198,41 @@ export class StepTimeline {
         return this.group(index).filter((r): r is BlockRecord => isObject(r) && r.t === 'block');
     }
 
-    /** Apply `records[i]` to a cursor, keeping its arrival order and its entity count. */
+    /**
+     * The reveals in place of step group `index`: a `create` of an identified card that comes
+     * straight after a `remove`, keyed by the new entity ([R-03]). Whether the removed entity
+     * was a face-down card lying in the same place is for the reader of two boards to check.
+     */
+    private revealedIn(index: number): Record<string, string> {
+        const out: Record<string, string> = {};
+        const s = this.steps[index];
+        for (let i = s.first + 1; i < s.last; i++) {
+            const prev = this.records[i - 1];
+            const r = this.records[i];
+            if (isObject(prev) && prev.t === 'remove' && isObject(r) && r.t === 'create' && typeof r.card === 'string') {
+                out[String(r.e)] = String(prev.e);
+            }
+        }
+        return out;
+    }
+
+    /** Apply `records[i]` to a cursor, keeping its entity count. */
     private applyOne(cur: Cursor, i: number): void {
         const r = this.records[i];
-        if (!isObject(r)) {
-            return;
-        }
-        if (r.t === 'create') {
+        if (isObject(r) && r.t === 'create') {
             if (cur.live >= this.maxEntities) {
                 throw new ReplayRefusedError('too-heavy');
             }
-            applyRecord(cur.board, r);
             cur.live++;
-            // A face-down card revealed where it lies is a `remove` and a `create` that come
-            // together ([R-03], SPEC §10.3): the viewer can tell which card it was, so the new
-            // entity keeps the old one's place.
-            const prev = i > 0 ? this.records[i - 1] : undefined;
-            const kept = isObject(prev) && prev.t === 'remove' ? this.revealedInPlace : undefined;
-            const e = cur.board.entities[String(r.e)];
-            cur.arrival[String(r.e)] = kept && kept.zone === e.zone && kept.owner === e.owner && kept.parent === e.parent ? kept.arrival : i;
-            this.revealedInPlace = undefined;
-            return;
-        }
-        if (r.t === 'set') {
-            const key = String(r.e);
-            const before = cur.board.entities[key];
-            const was = before ? { zone: before.zone, parent: before.parent, controller: before.controller } : undefined;
-            applyRecord(cur.board, r);
-            const now = cur.board.entities[key];
-            if (was && now && (was.zone !== now.zone || was.parent !== now.parent || was.controller !== now.controller)) {
-                cur.arrival[key] = i;
-            }
-            return;
-        }
-        if (r.t === 'remove') {
-            const key = String(r.e);
-            const gone = cur.board.entities[key];
-            applyRecord(cur.board, r);
-            this.revealedInPlace = gone ? { zone: gone.zone, owner: gone.owner, parent: gone.parent, arrival: cur.arrival[key] ?? i } : undefined;
-            delete cur.arrival[key];
+        } else if (isObject(r) && r.t === 'remove') {
             cur.live--;
-            return;
         }
-        applyRecord(cur.board, r);
+        if (isObject(r)) {
+            applyRecord(cur.board, r);
+        }
     }
 }
 
 function copyCursor(c: Cursor): Cursor {
-    return { index: c.index, board: cloneBoard(c.board), arrival: { ...c.arrival }, live: c.live };
+    return { index: c.index, board: cloneBoard(c.board), live: c.live };
 }

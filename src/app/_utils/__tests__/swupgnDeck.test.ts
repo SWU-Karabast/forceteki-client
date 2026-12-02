@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { orderLostAt, seatDeck } from '../swupgnDeck';
+import { seatDeck } from '../swupgnDeck';
 import { openReal, openVector, withoutBlocks, type Opened } from './files';
 
-const deck = (o: Opened, k: number, seat: 1 | 2) => seatDeck(o.file, o.timeline, k, seat, orderLostAt(o.timeline, seat));
+const deck = (o: Opened, k: number, seat: 1 | 2) => seatDeck(o.file, o.timeline, k, seat);
 const total = (rows: { count: number }[] | undefined) => (rows ?? []).reduce((n, r) => n + r.count, 0);
 
 describe('seatDeck: a complete deck list', () => {
@@ -78,36 +78,76 @@ describe('seatDeck: a partial deck list', () => {
     });
 });
 
-describe('seatDeck: the order of the remaining cards', () => {
-    it('is the tail of the starting order while only the top was drawn, in a full file with blocks', () => {
-        const tiny = openVector('tiny.full');
-        // Seat 1: three cards drawn at setup, nothing else touches its deck until the regroup draw.
-        // 48 in the starting order, 44 in the deck: the top four are gone, so the fifth is next.
-        expect(deck(tiny, 0, 1).next?.slice(0, 3)).toEqual(['SOR#210', 'SOR#211', 'SOR#046']);
-        expect(deck(tiny, 3, 1).next?.[0]).toBe('SOR#210');
-        expect(deck(tiny, 3, 1).next).toHaveLength(44);
+describe('seatDeck: what is left in a deck (SPEC §7.3)', () => {
+    const spread = (ids: string[] | undefined) => [...(ids ?? [])].sort();
+    const listed = (rows: { cardId: string; count: number }[] | undefined) => (rows ?? []).flatMap((r) => Array.from({ length: r.count }, () => r.cardId)).sort();
+
+    it('is the complete list less the seat\'s cards outside its deck, and agrees with deckCount at every step of a full file', () => {
+        const zo = openVector('zone-order.full');
+        for (let k = 0; k < zo.timeline.length; k++) {
+            for (const seat of [1, 2] as const) {
+                const d = deck(zo, k, seat);
+                expect(d.drift, `step ${k} seat ${seat}`).toBe(0);
+                expect(total(d.remaining)).toBe(d.deckCount);
+                // The file also records the deck itself (`deckOrder`): the same cards, by another route.
+                expect(listed(d.remaining), `step ${k} seat ${seat}`).toEqual(spread(d.next));
+            }
+        }
     });
 
-    it('stops being known when the deck is searched, or a card goes into it', () => {
-        const tiny = openVector('tiny.full');
-        // Step 4 has a look. A look names who looked, not which deck, so both orders end there.
-        expect(orderLostAt(tiny.timeline, 2)).toBe(4);
-        expect(orderLostAt(tiny.timeline, 1)).toBe(4);
-        expect(deck(tiny, 3, 2).next).toBeDefined();
-        expect(deck(tiny, 4, 2)).toMatchObject({ orderUnknown: 'changed' });
-        expect(deck(tiny, 4, 2).next).toBeUndefined();
-        expect(deck(tiny, 10, 1).next).toBeUndefined();
+    it('works in a seat\'s own file, and not for the other seat\'s deck in it', () => {
+        const p1 = openVector('zone-order.p1');
+        const full = openVector('zone-order.full');
+        for (let k = 0; k < p1.timeline.length; k++) {
+            const mine = deck(p1, k, 1);
+            expect(mine).toMatchObject({ complete: true, drift: 0 });
+            expect(listed(mine.remaining)).toEqual(listed(deck(full, k, 1).remaining));
+            expect(deck(p1, k, 2).remaining).toBeUndefined();
+        }
     });
 
-    it('is never known in a file with no blocks: no board shows a shuffle', () => {
-        const bare = withoutBlocks(openVector('tiny.full'));
-        expect(deck(bare, 3, 1)).toMatchObject({ orderUnknown: 'no-blocks' });
-        expect(deck(bare, 3, 1).next).toBeUndefined();
-        // The real game's full file has both complete lists; whether it gives an order or not, none is shown.
+    it('leaves the leaders and the base out, whatever their card ids', () => {
+        const zo = openVector('zone-order.full');
+        // A deck list that (wrongly) also lists the leader and the base: neither entity is taken off it.
+        const decks = zo.file.decks.map((d) => (d.p === 1 ? { ...d, main: [...d.main, ['SOR#005', 1], ['SOR#026', 1]] as typeof d.main } : d));
+        const d = seatDeck({ ...zo.file, decks }, zo.timeline, 0, 1);
+        expect(d.remaining).toEqual(expect.arrayContaining([{ cardId: 'SOR#005', count: 1 }, { cardId: 'SOR#026', count: 1 }]));
+    });
+});
+
+describe('seatDeck: the order of a deck (deckOrder, [W-69])', () => {
+    it('is the seat\'s deckOrder on the board at that step, top card first', () => {
+        const zo = openVector('zone-order.full');
+        expect(deck(zo, 0, 1).next).toEqual(['SOR#205', 'SOR#095', 'SOR#046', 'SOR#060', 'SOR#205', 'SOR#095', 'SOR#046', 'SOR#060']);
+        expect(deck(zo, 0, 1).orderUnknown).toBeUndefined();
+        // Step 10: the regroup draw took the top two.
+        expect(deck(zo, 9, 1).next).toHaveLength(8);
+        expect(deck(zo, 10, 1).next).toEqual(['SOR#046', 'SOR#060', 'SOR#205', 'SOR#095', 'SOR#046', 'SOR#060']);
+        expect(deck(zo, 10, 2).next?.[0]).toBe('SOR#202');
+        // What seat 1 draws at step 10 is what the order said at step 9.
+        const drawn = Object.values(zo.timeline.at(10).board.entities).filter((e) => e.owner === 1 && e.zone === 'hand').map((e) => e.card);
+        expect(drawn.sort()).toEqual(deck(zo, 9, 1).next?.slice(0, 2).sort());
+    });
+
+    it('is not recorded by a full file whose writer wrote none, whatever else the file holds', () => {
+        // tiny.full gives a starting `order` in DECKS and has blocks. Neither is a deck order at a step.
+        const tiny = openVector('tiny.full');
+        expect(tiny.file.decks[0].order?.length).toBeGreaterThan(0);
+        expect(deck(tiny, 3, 1)).toMatchObject({ complete: true, orderUnknown: 'not-recorded' });
+        expect(deck(tiny, 3, 1).next).toBeUndefined();
+        expect(deck(withoutBlocks(tiny), 3, 1)).toMatchObject({ orderUnknown: 'not-recorded' });
+        // Karabast's writer, in the real game: no deckOrder.
+        expect(deck(openReal('full'), 10, 1)).toMatchObject({ orderUnknown: 'not-recorded' });
         expect(deck(openReal('full'), 10, 1).next).toBeUndefined();
     });
 
-    it('is never known outside a full file', () => {
-        expect(deck(openVector('tiny.p2'), 3, 2)).toMatchObject({ complete: true, orderUnknown: 'not-full' });
+    it('is never in a perspective or public file, a seat\'s own deck included', () => {
+        for (const profile of ['p1', 'p2', 'public']) {
+            const v = openVector(`zone-order.${profile}`);
+            for (const seat of [1, 2] as const) {
+                expect(deck(v, 0, seat).next).toBeUndefined();
+                expect(deck(v, 0, seat).orderUnknown).toBe('not-full');
+            }
+        }
     });
 });

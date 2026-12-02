@@ -62,9 +62,12 @@ export function fileNotes(file: SwuPgnFile, timeline: StepTimeline, warnings: re
     // ---- What kind of file this is.
     const view = formatVisibility(h.Visibility);
     if (h.Visibility === 'perspective:1' || h.Visibility === 'perspective:2') {
-        out.push({ severity: 'info', text: `${view}: the file holds only what that seat could know. The other hand is a count, and cards that seat never saw are not in it.` });
+        out.push({ severity: 'info', text: `${view}: the file holds only what that seat could know. The other hand is a count, and cards that seat never saw are not in it. A card it knows in the other hand is shown at the front of that hand: the file does not say where in the hand it sits.` });
     } else if (h.Visibility === 'public') {
-        out.push({ severity: 'info', text: 'Public view: the file holds only what was shown to both seats. Both hands are counts.' });
+        out.push({ severity: 'info', text: 'Public view: the file holds only what was shown to both seats. Both hands are counts. A card shown to both seats is at the front of its hand: the file does not say where in the hand it sits.' });
+    }
+    if (!timeline.hasPlaces) {
+        out.push({ severity: 'info', text: 'The file does not record the order of the cards in a row or a pile. Each arena, hand, resource row and discard pile is shown in a fixed order that is not the game\'s, and the card on top of a discard pile may not be the last one put there.' });
     }
     if (!timeline.hasBlocks) {
         out.push({ severity: 'info', text: 'The file records the board at each step and no story. Moves, captions and the story say what changed on the board, not why; attacks, choices and per-card counts are not in it.' });

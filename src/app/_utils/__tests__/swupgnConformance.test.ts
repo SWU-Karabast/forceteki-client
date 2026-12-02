@@ -33,9 +33,19 @@ function scrambled(n: number): number[] {
 
 describe('SWU-PGN conformance: the suite itself', () => {
     it('is the one this viewer was ported against', () => {
-        expect(manifest.vectors.map((v) => v.name)).toEqual(['tiny', 'attachments', 'effects-and-uses', 'known-in-hand', 'hand-loss-x', 'hand-loss-u']);
-        expect(positiveFiles).toHaveLength(24);
-        expect(manifest.negative).toHaveLength(27);
+        expect(manifest.vectors.map((v) => v.name)).toEqual(['tiny', 'attachments', 'effects-and-uses', 'known-in-hand', 'hand-loss-x', 'hand-loss-u', 'zone-order']);
+        expect(positiveFiles).toHaveLength(28);
+        expect(manifest.negative).toHaveLength(28);
+    });
+
+    it('covers the order of the cards: the zone-order vector in all four profiles, and bad-pos', () => {
+        expect(positiveFiles).toEqual(expect.arrayContaining(['zone-order.full', 'zone-order.p1', 'zone-order.p2', 'zone-order.public']));
+        expect(manifest.negative).toContainEqual({ file: 'negative/bad-pos.swupgn', code: 'bad-pos', line: 34 });
+        // The expected boards hold the places, so the board comparison below compares them too.
+        for (const profile of ['full', 'p1', 'p2', 'public']) {
+            const boards = expectedBoards(`zone-order.${profile}`) as { entities: Record<string, { zone?: string; a: { pos?: number } }> }[];
+            expect(boards.every((b) => Object.values(b.entities).some((e) => typeof e.a.pos === 'number'))).toBe(true);
+        }
     });
 });
 

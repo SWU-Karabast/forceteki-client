@@ -12,8 +12,9 @@ import SeekRow from './SeekRow';
  *
  *  - Resource choices: each card a seat put into its resource row, with the hand it was chosen
  *    from. Read off the boards, so a file with no story has them, for the hands it shows.
- *  - Recorded choices: mulligans, searches and choices, from blocks. A file with no blocks
- *    records none, and this tab says so rather than showing an empty list as "no choices".
+ *  - Recorded choices: mulligans, searches and choices, from blocks: who chose and what was
+ *    chosen. What a mode choice was between is in no file. A file with no blocks records
+ *    none, and this tab says so rather than showing an empty list as "no choices".
  *  - Key moments: big hits, units leaving play, deploys, the initiative, the result.
  */
 const seatColor = (seat: Seat | undefined) => (seat === 1 ? 'var(--initiative-blue)' : seat === 2 ? '#ff9f43' : 'rgba(255,255,255,0.4)');
@@ -54,6 +55,11 @@ const DecisionReview: React.FC = () => {
                 </Typography>
             )}
             {choices?.length === 0 && <Typography variant="caption" sx={styles.none}>The file records none.</Typography>}
+            {!!choices?.length && (
+                <Typography variant="caption" sx={styles.none}>
+                    Each says what was chosen. The options that were not chosen, and how the question was put, are not recorded.
+                </Typography>
+            )}
             {choices?.map((c, i) => (
                 <SeekRow key={`${c.index}-${i}`} onClick={() => seekTo(c.index)} label={`Go to step ${timeline.steps[c.index].seq}`} sx={styles.row(c.index === currentIndex)}>
                     <Box component="span" sx={styles.seat(seatColor(c.seat))}>{c.seat ?? '·'}</Box>

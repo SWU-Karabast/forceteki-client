@@ -1,6 +1,7 @@
 import type { BlockRecord, Entity, Seat, SwuPgnFile } from '@swupgn/format';
-import { seatOf } from './swupgnBoardAdapter';
+import { byPlace, seatOf } from './swupgnBoardAdapter';
 import { changeLines, diffBoards, type BoardChange, type WordContext } from './swupgnChanges';
+import { displayText, shorten } from './displayText';
 import { cardNames, entityName } from './swupgnNames';
 import type { StepTimeline } from './swupgnTimeline';
 
@@ -42,7 +43,7 @@ export interface ResourceChoice {
     /** The card, as an entity key on the board at `index`. */
     key: string;
 
-    /** The hand it left, as entity keys on the board at `index - 1`, the card itself included. */
+    /** The hand it left, as entity keys on the board at `index - 1`, the card itself included, in the order the file gives the hand. */
     handBefore: string[];
 }
 
@@ -58,9 +59,8 @@ export function resourceChoices(timeline: StepTimeline): ResourceChoice[] {
         for (const c of changes) {
             if (c.kind !== 'move' || c.from !== 'hand' || c.to !== 'resource' || !c.seat) continue;
             const before = timeline.at(index - 1);
-            const hand = Object.keys(before.board.entities)
-                .filter((k) => before.board.entities[k].zone === 'hand' && seatOf(before.board.entities[k]) === c.fromSeat)
-                .sort((x, y) => (before.arrival[x] ?? 0) - (before.arrival[y] ?? 0));
+            const hand = byPlace(before.board.entities, Object.keys(before.board.entities)
+                .filter((k) => before.board.entities[k].zone === 'hand' && seatOf(before.board.entities[k]) === c.fromSeat));
             out.push({ index, seat: c.seat, round: timeline.steps[index].round, key: c.key, handBefore: hand });
         }
     });
@@ -78,9 +78,13 @@ export interface RecordedChoice {
 
 /**
  * The choices a file's blocks record: a `choice` (a mode, a yes or no, a number, an order), a
- * `search` (what was looked at and what was taken) and a `mulligan` decision. A file with no
- * blocks records none, and nothing on a board says a choice was made or what it was between.
- * `null` then, which is "not recorded", not "no choices".
+ * `search` (what was looked at and what was taken) and a `mulligan` decision. A `choice` says
+ * what was chosen: its `text` is the option, in the words both seats were shown ([W-54]), and
+ * its `targets` the cards. For a choice among cards `options` says what it was between; the
+ * options not chosen of a mode and the wording of the question are in no file (SPEC §23).
+ *
+ * A file with no blocks records none, and nothing on a board says a choice was made. `null`
+ * then, which is "not recorded", not "no choices".
  */
 export function recordedChoices(file: SwuPgnFile, timeline: StepTimeline, seatName: (seat: Seat) => string): RecordedChoice[] | null {
     if (!timeline.hasBlocks) return null;
@@ -121,7 +125,9 @@ function choiceText(b: BlockRecord, list: (ids: unknown[] | undefined) => string
         const took = list(b.targets);
         return `${who} searches${src}: ${seen ? `sees ${seen}` : `looks at ${b.amount ?? 'some'} cards`}; ${took ? `takes ${took}` : 'takes nothing this file shows'}`;
     }
-    const chose = list(b.targets) || (typeof b.amount === 'number' ? String(b.amount) : '') || (typeof b.text === 'string' ? b.text : '');
+    // The option's words are free text off the file: shown made safe, never interpreted.
+    const option = typeof b.text === 'string' && b.text.trim() ? `“${shorten(displayText(b.text.replace(/[\r\n]+/g, ' ')))}”` : '';
+    const chose = [option, list(b.targets)].filter(Boolean).join(', ') || (typeof b.amount === 'number' ? String(b.amount) : '');
     const from = list(b.options);
     return `${who} chooses${src}${chose ? `: ${chose}` : ''}${from ? ` (from ${from})` : ''}`;
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { keyMoments, recordedChoices, resourceChoices, resourcingReport, roundDigests } from '../replayInsights';
+import { StepTimeline } from '../swupgnTimeline';
 import { openReal, openVector, seatName, withoutBlocks } from './files';
 
 describe('resourceChoices', () => {
@@ -17,6 +18,15 @@ describe('resourceChoices', () => {
         expect(real.timeline.at(3).board.entities[opening[0].key].card).toBe('IC27#171');
         // Twelve rounds: two opening resources and at most one a round after that.
         expect(choices.filter((c) => c.seat === 1).length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('lists the hand a card was chosen from in the order the file gives that hand', () => {
+        // zone-order step 2: each seat resources the second and fourth card of a four-card hand.
+        const zo = openVector('zone-order.full');
+        const mine = resourceChoices(zo.timeline).filter((c) => c.index === 2 && c.seat === 1);
+        expect(mine.map((c) => c.key)).toEqual(['6', '8']);
+        const before = zo.timeline.at(1).board.entities;
+        for (const c of mine) expect(c.handBefore.map((k) => before[k].a.pos)).toEqual([0, 1, 2, 3]);
     });
 
     it('in a perspective file, has the viewer\'s own choices and none of the other seat\'s', () => {
@@ -43,17 +53,27 @@ describe('recordedChoices', () => {
             '1: Player 1 keeps their hand',
             '1: Player 2 keeps their hand',
             '6: Player 2 searches (Trust Yourself): sees Spark of Rebellion, Cantina Bouncer, Strafing Gunship; takes Strafing Gunship',
-            '7: Player 2 chooses (New Tactics): Top of the deck',
+            '7: Player 2 chooses (New Tactics): “Top of the deck”',
         ]);
     });
 
     it('in a perspective file, says only what that file holds of a choice', () => {
         const p1 = openVector('tiny.p1');
         const texts = recordedChoices(p1.file, p1.timeline, seatName)!.map((c) => c.text);
-        // Seat 1 never saw what seat 2 searched; a redacted block keeps no text.
+        // Seat 1 never saw what seat 2 searched. The option seat 2 chose was said to both seats, so
+        // the choice block keeps it in every view ([R-09], [W-54]).
         expect(texts).toContain('Player 2 searches (Trust Yourself): looks at 3 cards; takes nothing this file shows');
-        expect(texts).toContain('Player 2 chooses (New Tactics)');
-        expect(texts.join(' ')).not.toMatch(/Spark of Rebellion|Cantina Bouncer|Strafing Gunship|Top of the deck/);
+        expect(texts).toContain('Player 2 chooses (New Tactics): “Top of the deck”');
+        expect(texts.join(' ')).not.toMatch(/Spark of Rebellion|Cantina Bouncer|Strafing Gunship/);
+    });
+
+    it('shows the chosen option made safe, with the cards chosen when the block names them too', () => {
+        const tiny = openVector('tiny.full');
+        const records = tiny.file.records.map((r) => (r.t === 'block' && r.kind === 'choice' ? { ...r, text: 'Yes\n<b>\u202e', targets: [r.src as number] } : r));
+        const file = { ...tiny.file, records };
+        const text = recordedChoices(file, new StepTimeline(file), seatName)!.find((c) => c.kind === 'choice')!.text;
+        expect(text).toMatch(/^Player 2 chooses \(New Tactics\): “Yes <b>.*”, New Tactics$/);
+        expect(text).not.toMatch(/[\n\u202e]/);
     });
 });
 

@@ -12,9 +12,14 @@ the repository, in CI as on a laptop, against the integrity hash in `package-loc
 |---|---|
 | Source | the `swupgn/` workspace of [forceteki](https://github.com/SWU-Karabast/forceteki) |
 | Branch | `swupgn/writer-floor` |
-| Commit | `58e176d06039450ab6f1c6947837e2ef8ec4fed3` (the last commit that touched `swupgn/` is `a8dcca5e6`) |
-| Packed | 2026-12-01, from a clean tree, with `npm pack -w @swupgn/format --pack-destination <this folder>` |
-| shasum | `63b119715d073c9e04c9279c6ec3be85ee322ed8` |
+| Commit | `30fe00eb1a5f797298bc84ff326985625f516539` (a merge; the last change to `swupgn/` is `8bc3002de`) |
+| Packed | 2026-12-02, from a clean tree, after `npm run build -w @swupgn/format`, with `npm pack -w @swupgn/format --pack-destination <this folder>` |
+| shasum | `af7e52ffa6ff4628213e4bd51a66a654fc97d4df` |
+
+The package version did not change with the format (`0.1.0` both times), so the file name is the
+same and only the shasum and `package-lock.json`'s integrity hash tell two tarballs apart. This
+one adds `pos`, `deckOrder`, the `bad-pos` check, a `choice` block's `text` in every profile, and
+the `zone-order` vector.
 
 ### Updating it
 
@@ -27,7 +32,9 @@ the repository, in CI as on a laptop, against the integrity hash in `package-loc
 
 The viewer refuses a file the SDK's validator does not call valid, and the registries grow by
 adding rows (SPEC §17). A file that uses a zone or a relation registered after this tarball was
-packed is refused (`bad-zone`, `bad-relation`) until the tarball is updated.
+packed is refused (`bad-zone`, `bad-relation`) until the tarball is updated, and so is a
+perspective or public file that carries an attribute registered after it (`profile`): the
+tarball of 2026-12-01 refused every such file of a writer that writes `pos`.
 
 Nothing in the client is copied from the SDK. Client-owned code that sits on top of it lives in
 `src/app/_utils/` (`swupgnOpen.ts`, `swupgnTimeline.ts`, `replayRefusal.ts`, `displayText.ts`).

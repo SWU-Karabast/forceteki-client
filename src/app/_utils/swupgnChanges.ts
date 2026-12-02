@@ -54,39 +54,37 @@ const SEATS: readonly Seat[] = [1, 2];
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const hostOf = (e: Entity): string | undefined => (e.parent === undefined ? undefined : String(e.parent));
 
-/** The changes from `prev` to `next`, in the order the file made them. Empty for the first step: an opening board is a state, not a change. */
+/**
+ * The changes from `prev` to `next`. Empty for the first step: an opening board is a state, not
+ * a change. They come in the board's own entity order, which is fixed and says nothing about
+ * the order things happened in: two boards do not hold that.
+ */
 export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardChange[] {
     if (!prev) return [];
     const a = prev.board.entities;
     const b = next.board.entities;
     const has = (m: Record<string, Entity>, k: string) => Object.prototype.hasOwnProperty.call(m, k);
-    const cards: { at: number; change: BoardChange }[] = [];
-    const push = (at: number | undefined, change: BoardChange) => cards.push({ at: at ?? Number.MAX_SAFE_INTEGER, change });
-
-    // A removed entity whose place a new one took: the same arrival index (see StepTimeline).
+    const out: BoardChange[] = [];
+    const push = (change: BoardChange) => out.push(change);
     const gone = Object.keys(a).filter((k) => !FIXED.has(k) && !has(b, k));
-    const goneByArrival = new Map<number, string>();
-    for (const k of gone) {
-        const at = prev.arrival[k];
-        if (at !== undefined && !isEffect(a[k])) goneByArrival.set(at, k);
-    }
     const revealedFrom = new Set<string>();
 
     for (const key of Object.keys(b)) {
         if (FIXED.has(key)) continue;
         const now = b[key];
-        const at = next.arrival[key];
         if (!has(a, key)) {
             if (isEffect(now)) {
-                push(at, { kind: 'effectStart', key, src: now.a.src === undefined ? undefined : String(now.a.src) });
+                push({ kind: 'effectStart', key, src: now.a.src === undefined ? undefined : String(now.a.src) });
                 continue;
             }
-            const was = at === undefined ? undefined : goneByArrival.get(at);
-            if (was !== undefined && a[was].zone === now.zone && a[was].card === undefined && now.card !== undefined) {
+            // A face-down card revealed where it lies: the file removed it and created this one together.
+            const was = Object.prototype.hasOwnProperty.call(next.revealed, key) ? next.revealed[key] : undefined;
+            const lay = was !== undefined && has(a, was) && !has(b, was) ? a[was] : undefined;
+            if (was !== undefined && lay && lay.card === undefined && now.card !== undefined && lay.zone === now.zone && lay.owner === now.owner && lay.parent === now.parent) {
                 revealedFrom.add(was);
-                push(at, { kind: 'reveal', key, was, zone: now.zone, seat: seatOf(now) });
+                push({ kind: 'reveal', key, was, zone: now.zone, seat: seatOf(now) });
             } else {
-                push(at, { kind: 'enter', key, zone: now.zone, seat: seatOf(now), ...(hostOf(now) !== undefined ? { host: hostOf(now) } : {}) });
+                push({ kind: 'enter', key, zone: now.zone, seat: seatOf(now), ...(hostOf(now) !== undefined ? { host: hostOf(now) } : {}) });
             }
             continue;
         }
@@ -94,57 +92,55 @@ export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardC
         if (isEffect(now) || isEffect(was)) continue;
         const moved = was.zone !== now.zone;
         if (moved) {
-            push(at, {
+            push({
                 kind: 'move', key, from: was.zone, to: now.zone, fromSeat: seatOf(was), seat: seatOf(now),
                 ...(hostOf(now) !== undefined ? { host: hostOf(now), rel: now.rel } : {}),
             });
         } else if (hostOf(was) !== hostOf(now)) {
             const host = hostOf(now);
-            if (host !== undefined) push(at, { kind: 'attach', key, host, rel: now.rel });
-            else push(at, { kind: 'detach', key, host: hostOf(was) as string });
+            if (host !== undefined) push({ kind: 'attach', key, host, rel: now.rel });
+            else push({ kind: 'detach', key, host: hostOf(was) as string });
         }
         if (seatOf(was) !== seatOf(now) && !moved) {
-            push(at, { kind: 'control', key, from: seatOf(was), to: seatOf(now) });
+            push({ kind: 'control', key, from: seatOf(was), to: seatOf(now) });
         } else if (seatOf(was) !== seatOf(now) && now.zone !== 'hand' && now.zone !== 'discard' && now.zone !== 'captured') {
             // It changed sides as it moved between zones of play (taken from one arena into another).
-            push(at, { kind: 'control', key, from: seatOf(was), to: seatOf(now) });
+            push({ kind: 'control', key, from: seatOf(was), to: seatOf(now) });
         }
         const dWas = num(was.a.damage);
         const dNow = num(now.a.damage);
         if (dWas !== undefined && dNow !== undefined && dWas !== dNow) {
-            push(at, { kind: 'damage', key, delta: dNow - dWas, now: dNow, hp: num(now.a.hp), base: now.a.kind === 'base' });
+            push({ kind: 'damage', key, delta: dNow - dWas, now: dNow, hp: num(now.a.hp), base: now.a.kind === 'base' });
         }
         // Ready state is compared only where it lies: a card that enters a zone exhausted did not "become exhausted".
         if (!moved && typeof was.a.exhausted === 'boolean' && typeof now.a.exhausted === 'boolean' && was.a.exhausted !== now.a.exhausted) {
-            push(at, { kind: now.a.exhausted ? 'exhaust' : 'ready', key, zone: now.zone, seat: seatOf(now) });
+            push({ kind: now.a.exhausted ? 'exhaust' : 'ready', key, zone: now.zone, seat: seatOf(now) });
         }
         if (!moved) {
             const p: [number | undefined, number | undefined] = [num(was.a.power), num(now.a.power)];
             const h: [number | undefined, number | undefined] = [num(was.a.hp), num(now.a.hp)];
             const power = p[0] !== undefined && p[1] !== undefined && p[0] !== p[1] ? [p[0], p[1]] as [number, number] : undefined;
             const hp = h[0] !== undefined && h[1] !== undefined && h[0] !== h[1] ? [h[0], h[1]] as [number, number] : undefined;
-            if (power || hp) push(at, { kind: 'stats', key, power, hp });
+            if (power || hp) push({ kind: 'stats', key, power, hp });
         }
         if (typeof now.a.deployed === 'boolean' && was.a.deployed !== now.a.deployed && typeof was.a.deployed === 'boolean') {
-            push(at, { kind: 'deploy', key, deployed: now.a.deployed });
+            push({ kind: 'deploy', key, deployed: now.a.deployed });
         }
         if (typeof now.a.onStartingSide === 'boolean' && typeof was.a.onStartingSide === 'boolean' && was.a.onStartingSide !== now.a.onStartingSide) {
-            push(at, { kind: 'flip', key });
+            push({ kind: 'flip', key });
         }
-        if (now.a.epicActionUsed === true && was.a.epicActionUsed !== true) push(at, { kind: 'epic', key });
-        if (now.a.defeated === true && was.a.defeated !== true) push(at, { kind: 'baseDefeated', key, seat: seatOf(now) });
+        if (now.a.epicActionUsed === true && was.a.epicActionUsed !== true) push({ kind: 'epic', key });
+        if (now.a.defeated === true && was.a.defeated !== true) push({ kind: 'baseDefeated', key, seat: seatOf(now) });
     }
     for (const key of gone) {
         if (revealedFrom.has(key)) continue;
         const was = a[key];
         if (isEffect(was)) {
-            push(prev.arrival[key], { kind: 'effectEnd', key, src: was.a.src === undefined ? undefined : String(was.a.src) });
+            push({ kind: 'effectEnd', key, src: was.a.src === undefined ? undefined : String(was.a.src) });
         } else {
-            push(prev.arrival[key], { kind: 'leave', key, zone: was.zone, seat: seatOf(was), ...(hostOf(was) !== undefined ? { host: hostOf(was) } : {}) });
+            push({ kind: 'leave', key, zone: was.zone, seat: seatOf(was), ...(hostOf(was) !== undefined ? { host: hostOf(was) } : {}) });
         }
     }
-    cards.sort((x, y) => x.at - y.at);
-    const out = cards.map((c) => c.change);
 
     for (const seat of SEATS) {
         const was = a[`p${seat}`]?.a ?? {};
@@ -340,6 +336,6 @@ export function changeLines(changes: readonly BoardChange[], prev: StepBoard | u
         if (bits.length) lines.push({ text: `${ctx.seatName(seat)}: ${bits.join(', ')}`, weight: 2 });
     }
     // What moved or was hit first, then the phase, then counts, then whose turn it is; the
-    // file's own order within each (Array.prototype.sort is stable).
+    // board's entity order within each (Array.prototype.sort is stable).
     return lines.sort((x, y) => x.weight - y.weight);
 }

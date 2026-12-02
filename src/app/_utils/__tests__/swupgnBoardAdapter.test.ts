@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { parse, type SwuPgnFile, type SwuRecord } from '@swupgn/format';
-import { adaptBoard, parseSetId, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
+import { parse, type Entity, type SwuPgnFile, type SwuRecord } from '@swupgn/format';
+import { adaptBoard, byPlace, parseSetId, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
 import { cardNames, entityName, UNKNOWN_CARD } from '../swupgnNames';
 import { StepTimeline } from '../swupgnTimeline';
 import { vectorText } from './vectors';
@@ -72,9 +72,12 @@ describe('adaptBoard: a full file (tiny)', () => {
         expect(shield).not.toHaveProperty('setId');
     });
 
-    it('puts a played event in its owner\'s discard pile, in the order cards arrived', () => {
+    it('puts a played event in its owner\'s discard pile', () => {
         expect(names(P1(t.at(4)).cardPiles.discard)).toEqual(['Rebel Assault']);
-        expect(names(P1(t.at(7)).cardPiles.discard)).toEqual(['Rebel Assault', 'New Tactics']);
+        // This vector records no `pos`, so the pile is in a fixed order that is not the game's:
+        // Rebel Assault was discarded first, and nothing in the file says so.
+        expect(names(P1(t.at(7)).cardPiles.discard).sort()).toEqual(['New Tactics', 'Rebel Assault']);
+        expect(names(P1(t.at(7)).cardPiles.discard)).toEqual(names(P1(t.at(8)).cardPiles.discard));
         expect(names(P2(t.at(7)).cardPiles.discard)).toEqual(['Trust Yourself']);
     });
 
@@ -291,5 +294,96 @@ describe('card ids and names', () => {
         expect(entityName({ card: 'HMW#004', a: { kind: 'leader', deployed: true } }, n)).toBe('The Death Star, Icon of Tyranny');
         expect(entityName({ card: 'SOR#095', a: { name: 'A Copied Name' } }, n)).toBe('A Copied Name');
         expect(entityName({ card: 'SOR#095', a: { name: 'x'.repeat(500) } }, n)).toHaveLength(120);
+    });
+});
+
+describe('adaptBoard: the order of the cards (pos, SPEC §7.3)', () => {
+    const uuids = (cards: AdaptedCard[]) => cards.map((c) => c.uuid);
+    const PILES = ['hand', 'discard', 'groundArena', 'spaceArena', 'resources', 'capturedZone'] as const;
+
+    it('lays every row and pile of the zone-order vector out by place, in all four profiles, at every step', () => {
+        for (const profile of ['full', 'p1', 'p2', 'public']) {
+            const o = open(`zone-order.${profile}`);
+            for (let k = 0; k < o.timeline.length; k++) {
+                const entities = o.timeline.at(k).board.entities;
+                const s = o.at(k);
+                for (const player of [P1(s), P2(s)]) {
+                    for (const pile of PILES) {
+                        const placed = (player.cardPiles[pile] as AdaptedCard[]).filter((c) => entities[c.uuid]?.a.pos !== undefined && c.parentCardId === undefined);
+                        expect(placed.map((c) => entities[c.uuid].a.pos), `${profile} step ${k} ${pile}`).toEqual(placed.map((_, i) => i));
+                    }
+                }
+            }
+        }
+    });
+
+    it('reads the vector\'s own story of places: a hand closing up, a second unit after the first, a pile\'s top card last', () => {
+        const o = open('zone-order.full');
+        expect(uuids(P1(o.at(0)).cardPiles.hand)).toEqual(['5', '6', '7', '8']);
+        // Step 2: the second and fourth cards are resourced; the third moves down to place 1.
+        expect(uuids(P1(o.at(2)).cardPiles.hand)).toEqual(['5', '7']);
+        expect(uuids(P1(o.at(2)).cardPiles.resources)).toEqual(['6', '8']);
+        expect(uuids(P1(o.at(12)).cardPiles.groundArena)).toEqual(['5', '14']);
+        // Step 15: the second Keep Fighting lies on the first. DeckDiscard shows the last card as the top one.
+        const pile = P2(o.at(15)).cardPiles.discard as AdaptedCard[];
+        expect(uuids(pile)).toEqual(['11', '15']);
+        expect(o.timeline.at(15).board.entities[pile[pile.length - 1].uuid].a.pos).toBe(1);
+    });
+
+    // The vector's places happen to rise with its entity ids, so these boards put them at odds.
+    const board = (records: SwuRecord[]) => {
+        const base = parse(vectorText('zone-order.full.swupgn'));
+        const file: SwuPgnFile = { ...base, records: [...base.records.slice(0, 7), ...records, { t: 'step', seq: 0 }] };
+        return adaptBoard(new StepTimeline(file).at(0), file, IDS);
+    };
+
+    it('goes by the place the file gives, not by entity id or by the order of the records', () => {
+        const s = board([
+            { t: 'create', e: 20, zone: 'ground', owner: 1, card: 'SOR#095', a: { kind: 'unit', pos: 2 } },
+            { t: 'create', e: 21, zone: 'ground', owner: 1, card: 'SOR#046', a: { kind: 'unit', pos: 0 } },
+            { t: 'create', e: 22, zone: 'ground', owner: 1, card: 'SOR#060', a: { kind: 'unit', pos: 1 } },
+            // A pile: place 0 is the bottom card, so entity 30 is the top one.
+            { t: 'create', e: 30, zone: 'discard', owner: 2, card: 'SOR#169', a: { kind: 'event', pos: 1 } },
+            { t: 'create', e: 31, zone: 'discard', owner: 2, card: 'SOR#202', a: { kind: 'unit', pos: 0 } },
+            // Upgrades are ordered among the upgrades of their own unit.
+            { t: 'create', e: 40, zone: 'ground', owner: 1, parent: 21, rel: 'upgrade', card: 'SOR#205', a: { kind: 'upgrade', pos: 1 } },
+            { t: 'create', e: 41, zone: 'ground', owner: 1, parent: 21, rel: 'upgrade', card: 'SOR#064', a: { kind: 'upgrade', pos: 0 } },
+        ]);
+        const ground = P1(s).cardPiles.groundArena as AdaptedCard[];
+        expect(uuids(ground.filter((c) => c.parentCardId === undefined))).toEqual(['21', '22', '20']);
+        expect(uuids(ground.filter((c) => c.parentCardId === '21'))).toEqual(['41', '40']);
+        expect(uuids(P2(s).cardPiles.discard)).toEqual(['31', '30']);
+        expect((P2(s).cardPiles.discard as AdaptedCard[]).at(-1)?.name).toBe('Keep Fighting');
+    });
+
+    it('gives a known card in a hand the viewer cannot see into no slot of its own ([R-18])', () => {
+        // zone-order as seat 2 saw it, step 6: Battlefield Marine went back to seat 1's hand. Seat 2
+        // knows the card; the file gives it no place there.
+        const o = open('zone-order.p2');
+        const marine = Object.entries(o.timeline.at(6).board.entities).find(([, e]) => e.card === 'SOR#095' && e.zone === 'hand');
+        expect(marine?.[1].a.pos).toBeUndefined();
+        expect((P1(o.at(6)).cardPiles.hand as AdaptedCard[]).map((c) => c.name)).toEqual(['Battlefield Marine']);
+        // With hidden cards beside it: the known cards together, then one card back for each of the rest.
+        const base = parse(vectorText('zone-order.p2.swupgn'));
+        const file: SwuPgnFile = {
+            ...base,
+            records: [
+                ...base.records.slice(0, 7),
+                { t: 'set', e: 'p1', a: { handCount: 4 } },
+                { t: 'create', e: 50, zone: 'hand', owner: 1, card: 'SOR#060', to: 'all' },
+                { t: 'create', e: 51, zone: 'hand', owner: 1, card: 'SOR#046', to: 'all' },
+                { t: 'step', seq: 0 },
+            ],
+        };
+        const hand = P1(adaptBoard(new StepTimeline(file).at(0), file, IDS)).cardPiles.hand as AdaptedCard[];
+        expect(hand.map((c) => c.name)).toEqual(['Distant Patroller', 'Consular Security Force', undefined, undefined]);
+    });
+
+    it('byPlace: placed entities by place, then the rest in the order given', () => {
+        const e = (pos?: number): Entity => ({ a: pos === undefined ? {} : { pos } });
+        expect(byPlace({ 1: e(2), 2: e(), 3: e(0), 4: e(), 5: e(1) }, ['1', '2', '3', '4', '5'])).toEqual(['3', '5', '1', '2', '4']);
+        expect(byPlace({ 1: e(), 2: e() }, ['2', '1'])).toEqual(['2', '1']);
+        // Whatever an untrusted file writes for `pos`, it is a place only when it is a number.
+        expect(byPlace({ 1: { a: { pos: 'first' } }, 2: e(0) }, ['1', '2'])).toEqual(['2', '1']);
     });
 });

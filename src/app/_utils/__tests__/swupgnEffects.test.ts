@@ -35,12 +35,12 @@ describe('active effects', () => {
         expect(lines).toHaveLength(2);
     });
 
-    it('hands the live trays one summary per effect with a card source, and null when the board has none', () => {
+    it('hands the live trays one summary per effect with a card source, and none when the board has none ([W-31])', () => {
         const k = withEffects(fx);
         const summaries = ongoingEffectSummaries(fx.timeline.at(k).board, IDS, ctxOf(fx));
         expect(summaries).toHaveLength(2);
         expect(summaries?.[0].source).toMatchObject({ sourceTitle: 'Sneak Attack', controllerId: 'Player 1', effectDescription: 'At the start of the regroup phase, defeat it.' });
-        expect(ongoingEffectSummaries(fx.timeline.at(0).board, IDS, ctxOf(fx))).toBeNull();
+        expect(ongoingEffectSummaries(fx.timeline.at(0).board, IDS, ctxOf(fx))).toEqual([]);
     });
 
     it('words a real game\'s effects, which carry no text, from source, target and duration alone', () => {
@@ -72,17 +72,33 @@ describe('active effects', () => {
 });
 
 describe('fileNotes', () => {
-    it('says nothing of a full file with a story and a named build', () => {
-        const o = openVector('tiny.full');
+    it('says nothing of a full file with a story, the order of its cards and a named build', () => {
+        const o = openVector('zone-order.full');
         expect(fileNotes(o.file, o.timeline, [])).toEqual([]);
+    });
+
+    it('says so when a file does not record the order of its cards', () => {
+        const o = openVector('tiny.full');
+        const notes = fileNotes(o.file, o.timeline, []);
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toMatchObject({ severity: 'info' });
+        expect(notes[0].text).toMatch(/does not record the order of the cards in a row or a pile/);
+        // A view that holds places for some zones and none for a hidden hand records the order.
+        for (const profile of ['p1', 'p2', 'public']) {
+            const v = openVector(`zone-order.${profile}`);
+            expect(fileNotes(v.file, v.timeline, []).some((n) => /does not record the order/.test(n.text))).toBe(false);
+        }
     });
 
     it('says whose view a file is, and that a file with no blocks tells no story', () => {
         const real = openReal('p2');
         const notes = fileNotes(real.file, real.timeline, []);
-        expect(notes.map((n) => n.severity)).toEqual(['info', 'info']);
+        // This game was written before the writer recorded `pos`.
+        expect(notes.map((n) => n.severity)).toEqual(['info', 'info', 'info']);
         expect(notes[0].text).toMatch(/^Player 2's view: the file holds only what that seat could know/);
-        expect(notes[1].text).toMatch(/records the board at each step and no story/);
+        expect(notes[0].text).toMatch(/does not say where in the hand it sits/);
+        expect(notes[1].text).toMatch(/does not record the order of the cards/);
+        expect(notes[2].text).toMatch(/records the board at each step and no story/);
         expect(fileNotes(openReal('public').file, openReal('public').timeline, [])[0].text).toMatch(/^Public view/);
     });
 

@@ -9,9 +9,10 @@ import { entityName, type CardNames } from './swupgnNames';
  *
  * A lasting or delayed effect is an entity with `kind` `effect` and no zone (SPEC §7.3): its
  * `src` is the card whose ability made it, its `targets` what it applies to, its `duration`
- * how long. A writer SHOULD write them ([W-31]) and need not; and an effect whose source the
- * file's viewer never knew is not in that viewer's file at all. So "none listed" is never
- * shown as "no effects": the viewer lists what the board holds and says nothing else.
+ * how long. A writer MUST write every one while it lasts ([W-31]), so a board with no effect
+ * entity is a board with no lasting or delayed effect in force, and the viewer says so. In a
+ * perspective or public file that is "none this view can see": an effect whose source the
+ * file's viewer never knew is not in that viewer's file (§10.4).
  *
  * `text`, `untilText` and `ability` are free text off the file: shown made safe, never
  * interpreted, and `ability` (an opaque id, "for display, never for branching") not at all.
@@ -98,14 +99,12 @@ export function spentAbilityRows(board: Board, ctx: Ctx): SpentAbilityRow[] {
 
 /**
  * The board's effects in the live trays' own shape (one thumbnail per source card, its targets
- * highlighted on hover). `null` when the board holds no effect entity: the tray then says
- * nothing, where an empty list would claim "No active effects", which a file cannot.
+ * highlighted on hover). Empty when the board holds no effect entity: the tray then says "No
+ * active effects", as it does in a live game.
  */
-export function ongoingEffectSummaries(board: Board, seatId: Record<Seat, string>, ctx: Ctx): IOngoingEffectSummary[] | null {
-    const keys = effectKeys(board);
-    if (keys.length === 0) return null;
+export function ongoingEffectSummaries(board: Board, seatId: Record<Seat, string>, ctx: Ctx): IOngoingEffectSummary[] {
     const out: IOngoingEffectSummary[] = [];
-    for (const key of keys) {
+    for (const key of effectKeys(board)) {
         const e = board.entities[key];
         const src = get(board, e.a.src);
         const setId = parseSetId(src?.card);

@@ -15,16 +15,15 @@ import type { ISeatDeckProps } from './ReplayTypes';
  * exact, from this one board. A list that is not complete (the other seat's in a perspective
  * file, both in a public one) is only the cards the file has shown, and is listed as that.
  *
- * The upcoming draws are shown only where the file can say them: a full record with a
- * story, until the first shuffle, search or look. They sit behind a toggle: knowing the next
- * draw is the point when you are studying a decision, and a spoiler when you are just watching.
+ * The upcoming draws are shown only where the file records them: a full record whose writer
+ * wrote each deck's order at every step. They sit behind a toggle: knowing the next draw is
+ * the point when you are studying a decision, and a spoiler when you are just watching.
  */
 const PEEK = 5;
 
-const WHY_NO_ORDER: Record<'not-full' | 'no-blocks' | 'changed', string> = {
-    'not-full': '',
-    'no-blocks': 'The file records no story, so it does not say when a deck was shuffled or searched: the order of these cards is not known.',
-    changed: 'The deck was shuffled, searched or looked at, or a card went into it: the order of these cards is no longer known.',
+const WHY_NO_ORDER: Record<'not-full' | 'not-recorded', string> = {
+    'not-full': 'Next draws: not in this view. Only a full record can hold the order of a deck.',
+    'not-recorded': 'Next draws: not recorded. This file does not hold the order of the deck.',
 };
 
 const SeatDeck: React.FC<ISeatDeckProps> = ({ seat, name, reveal }) => {
@@ -59,7 +58,7 @@ const SeatDeck: React.FC<ISeatDeckProps> = ({ seat, name, reveal }) => {
                     {i + 1}. {reveal ? displayText(names.nameOf(cardId)) : '· · · · ·'}
                 </Typography>
             ))}
-            {!deck.next && deck.orderUnknown && WHY_NO_ORDER[deck.orderUnknown] && (left ?? 0) > 0 && (
+            {!deck.next && deck.orderUnknown && left !== 0 && (
                 <Typography variant="caption" sx={styles.shuffled}>
                     {WHY_NO_ORDER[deck.orderUnknown]}
                 </Typography>
@@ -128,7 +127,7 @@ const DeckTab: React.FC = () => {
     return (
         <Box sx={styles.container}>
             {hasOrder && (
-                <Tooltip title="The file gives the starting deck order, so upcoming draws are exact until a deck is shuffled, searched or looked at">
+                <Tooltip title="The file records the order of each deck at every step, so the upcoming draws are the file's own">
                     <SeekRow
                         onClick={() => setReveal((r) => !r)}
                         pressed={reveal}

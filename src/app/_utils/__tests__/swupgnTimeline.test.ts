@@ -60,46 +60,33 @@ describe('StepTimeline', () => {
         for (const bad of [-1, 11, 1.5, NaN]) expect(() => t.at(bad)).toThrow(RangeError);
     });
 
-    describe('arrival order', () => {
-        it('orders a zone by when each entity entered it, in file order', () => {
-            const t = new StepTimeline(file('tiny.full'));
-            const { board, arrival } = t.at(4);
-            // Battlefield Marine (5) entered the ground arena at step 3, Bodhi Rook (8) at step 4.
-            expect(board.entities['5'].zone).toBe('ground');
-            expect(board.entities['8'].zone).toBe('ground');
-            expect(arrival['5']).toBeLessThan(arrival['8']);
-            // Rebel Assault (7) was created in hand before either, and moved to the discard pile after both.
-            expect(arrival['7']).toBeGreaterThan(arrival['8']);
-            expect(Object.keys(arrival).sort()).toEqual(Object.keys(board.entities).filter((k) => !['g', 'p1', 'p2'].includes(k)).sort());
+    describe('what the records say that a board does not', () => {
+        it('says whether the file gives its cards a place at all ([W-68])', () => {
+            for (const profile of ['full', 'p1', 'p2', 'public']) expect(new StepTimeline(file(`zone-order.${profile}`)).hasPlaces).toBe(true);
+            // The older vectors were written before `pos`, and a writer may write none.
+            expect(new StepTimeline(file('tiny.full')).hasPlaces).toBe(false);
         });
 
-        it('drops a removed entity and is the same by any route to a step', () => {
-            const f = file('tiny.full');
-            const a = new StepTimeline(f, { checkpointEvery: 3 });
-            const b = new StepTimeline(f);
-            expect(a.at(10).arrival).toEqual(b.at(10).arrival);
-            a.at(2);
-            expect(a.at(7).arrival).toEqual(b.at(7).arrival);
-            expect(b.at(7).arrival['8']).toBeUndefined(); // Bodhi Rook went back into the deck
-        });
-
-        it('lets a face-down card revealed where it lies keep its place ([R-03])', () => {
+        it('pairs a face-down card revealed where it lies with the entity it replaced ([R-03]), by any route to the step', () => {
             const f = file('tiny.full');
             const head = f.records.slice(0, 4);
-            const t = new StepTimeline(withRecords(f, [
+            const records: SwuRecord[] = [
                 ...head,
-                { t: 'create', e: 20, zone: 'resource', owner: 1, to: [1], a: { exhausted: false } },
-                { t: 'create', e: 21, zone: 'resource', owner: 1, to: [1], a: { exhausted: false } },
+                { t: 'create', e: 20, zone: 'resource', owner: 1, to: [1], a: { pos: 0, exhausted: false } },
+                { t: 'create', e: 21, zone: 'resource', owner: 1, to: [1], a: { pos: 1, exhausted: false } },
                 { t: 'step', seq: 0 },
                 { t: 'remove', e: 20 },
-                { t: 'create', e: 22, zone: 'resource', owner: 1, card: 'SOR#095', to: [1, 2], a: { exhausted: false } },
+                { t: 'create', e: 22, zone: 'resource', owner: 1, card: 'SOR#095', to: [1, 2], a: { pos: 0, exhausted: false } },
                 { t: 'step', seq: 1 },
-            ]));
-            const before = t.at(0).arrival;
-            const after = t.at(1).arrival;
-            expect(after['22']).toBe(before['20']);
-            expect(after['22']).toBeLessThan(after['21']);
-            expect(after['20']).toBeUndefined();
+                { t: 'create', e: 23, zone: 'ground', owner: 1, card: 'SOR#095', a: { pos: 0 } },
+                { t: 'step', seq: 2 },
+            ];
+            const t = new StepTimeline(withRecords(f, records), { checkpointEvery: 1 });
+            expect(t.at(2).revealed).toEqual({});
+            expect(t.at(1).revealed).toEqual({ 22: '20' });
+            expect(t.at(0).revealed).toEqual({});
+            // The new entity has the place the file gives it, which is the old one's.
+            expect(t.at(1).board.entities['22'].a.pos).toBe(0);
         });
     });
 

@@ -53,9 +53,7 @@ interface IGameContextType {
     hasChatDisabled: (player: string) => boolean;
     createNewSocket: () => Socket | undefined;
     gameIsEnded: () => boolean;
-    // `null` only in the replay viewer, for a file that does not record effects: "not recorded",
-    // not "none" (SWU-PGN §11), so the trays show no "No active effects" claim.
-    ongoingEffects: IOngoingEffectSummary[] | null;
+    ongoingEffects: IOngoingEffectSummary[];
     hoveredChatCard: {
         id: string | null;
         hover: (id: string) => void;

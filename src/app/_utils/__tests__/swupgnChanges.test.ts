@@ -17,10 +17,10 @@ describe('diffBoards', () => {
     });
 
     it('reads a card that is in a hand on one board and in an arena on the next as a move, with what else changed', () => {
-        // Card changes come in the order their entities took their places: the resource was there first.
+        // Card changes come in the board's entity order, which is fixed and is not the order they happened in.
         expect(changesAt(tiny, 3)).toEqual([
-            { kind: 'exhaust', key: '10', zone: 'resource', seat: 1 },
             { kind: 'move', key: '5', from: 'hand', to: 'ground', fromSeat: 1, seat: 1 },
+            { kind: 'exhaust', key: '10', zone: 'resource', seat: 1 },
             { kind: 'hand', seat: 1, delta: -1, now: 2 },
             { kind: 'turn', seat: 2 },
         ]);
@@ -135,9 +135,9 @@ describe('changeLines', () => {
     it('reads a real game\'s combat step as the damage and the cards that left play', () => {
         const real = openReal('full');
         expect(linesAt(real, 83)).toEqual([
-            'Strafing Gunship: 3 damage (3 of 4)',
             'Smuggling Compartment: Player 2\'s space arena → Player 2\'s discard pile',
             'Distant Patroller: Player 1\'s space arena → Player 1\'s discard pile',
+            'Strafing Gunship: 3 damage (3 of 4)',
             'Strafing Gunship is exhausted',
         ]);
         expect(linesAt(real, real.timeline.length - 1)).toContain('The game ends: Player 1 wins');

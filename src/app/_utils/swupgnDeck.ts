@@ -1,22 +1,23 @@
-import type { BlockRecord, DeckLine, Seat, SwuPgnFile } from '@swupgn/format';
+import type { DeckLine, Seat, SwuPgnFile } from '@swupgn/format';
 import type { StepBoard, StepTimeline } from './swupgnTimeline';
 
 /**
  * What a file says about a seat's deck at a step.
  *
- * A card in a deck is not an entity: a deck is its seat's `deckCount` (SPEC §7.1). So what is
- * still in a deck is never listed. But a `complete` DECKS line gives the whole main deck with
- * counts (§12.1), and every card of it that is NOT in the deck is an entity on the board. The
- * remaining deck is the list minus those entities: exact, from one board, with no history.
+ * A card in a deck is not an entity: a deck is its seat's `deckCount` (SPEC §7.1). What a deck
+ * holds needs no attribute and no rule of the game (§7.3): it is the `main` of the seat's
+ * complete DECKS line (§12.1) less the cards of the entities that seat owns outside zone
+ * `deck`, tokens, leaders and the base left out. It is exact from one board, in a `full` file
+ * and in a seat's own file.
  *
  * A line that is not complete (the other seat in a perspective file, both seats in a public
  * one) lists only the cards the file reveals, with no counts, because one copy can appear as
  * two entities to a viewer. Nothing is subtracted from it: it is shown as what was seen.
  *
- * The order of the remaining cards is known in one case only: a `full` file gives the
- * starting order, and that order holds until something a board cannot show happens to the
- * deck (a shuffle, a search, a look). Only blocks say whether that happened, so a file with no
- * blocks never gets an order.
+ * The order of a deck is the seat's `deckOrder` attribute: its card ids, top first, current at
+ * every step ([W-69]). Only a `full` file holds it, and a writer may write none. When the board
+ * has it the next draws are read off it; when it has not, the file does not record them, and
+ * nothing here works an order out from anything else.
  */
 export interface DeckCount { cardId: string; count: number }
 
@@ -46,9 +47,14 @@ export interface SeatDeck {
     /** The sideboard, when the line gives one. */
     sideboard?: DeckCount[];
 
-    /** The next cards, top first, when their order is known; else why it is not. */
+    /** The deck, top card first, when the board holds the seat's `deckOrder`. */
     next?: string[];
-    orderUnknown?: 'not-full' | 'no-blocks' | 'changed';
+
+    /**
+     * Why there is no `next`: this file is not a `full` one, which alone can hold a deck's order
+     * (`not-full`), or it is and its writer wrote none (`not-recorded`).
+     */
+    orderUnknown?: 'not-full' | 'not-recorded';
 }
 
 const isSeat = (v: unknown): v is Seat => v === 1 || v === 2;
@@ -63,58 +69,37 @@ const counted = (entries: unknown): DeckCount[] =>
         .filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && Number.isSafeInteger(e[1]) && (e[1] as number) > 0)
         .map(([cardId, count]) => ({ cardId, count: Math.min(count, 1000) }));
 
-/** Block kinds that do something to their own seat's deck order that no board shows. */
-const REORDERS_OWN = new Set(['shuffle', 'mulligan']);
+/** The most deck cards read off one `deckOrder`: a deck has a few dozen, and the file is untrusted. */
+const MAX_ORDER = 500;
 
-/**
- * Block kinds that may have touched either deck: a search or a look names the seat that
- * looked, not the deck looked at, and by the step's end the cards are back in it. Either
- * deck's order is taken as unknown from then on, which can only hide an order, never show a wrong one.
- */
-const REORDERS_ANY = new Set(['search', 'look']);
-
-/**
- * The frame at which a seat's starting deck order stops being known, or undefined while it
- * holds through the whole file. Step 0's group is the opening (the setup shuffle the order was
- * taken after, and the opening draw); from then on a shuffle or a mulligan of that seat ends
- * it, and so does any search or look, and a card going into the deck.
- */
-export function orderLostAt(timeline: StepTimeline, seat: Seat): number | undefined {
-    let deck: number | undefined;
-    for (let i = 0; i < timeline.length; i++) {
-        const now = timeline.at(i).board.entities[`p${seat}`]?.a.deckCount;
-        const count = typeof now === 'number' ? now : undefined;
-        if (deck !== undefined && count !== undefined && count > deck) return i;
-        deck = count ?? deck;
-        if (i === 0) continue;
-        const touched = timeline.blocksOf(i).some((b: BlockRecord) =>
-            REORDERS_ANY.has(b.kind) || (REORDERS_OWN.has(b.kind) && b.p === seat && !(b.kind === 'mulligan' && b.amount === 0)));
-        if (touched) return i;
-    }
-    return undefined;
-}
-
-/** A seat's deck on one board. `orderLost` is `orderLostAt` for the seat, computed once per file. */
-export function seatDeck(file: SwuPgnFile, timeline: StepTimeline, index: number, seat: Seat, orderLost: number | undefined): SeatDeck {
+/** A seat's deck on one board. */
+export function seatDeck(file: SwuPgnFile, timeline: StepTimeline, index: number, seat: Seat): SeatDeck {
     const sb: StepBoard = timeline.at(index);
     const line = lineOf(file, seat);
-    const n = sb.board.entities[`p${seat}`]?.a.deckCount;
+    const seatAttrs = sb.board.entities[`p${seat}`]?.a ?? {};
+    const n = seatAttrs.deckCount;
     const deckCount = typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : undefined;
     const out: SeatDeck = { seat, complete: line?.complete === true, deckCount };
+
+    // The order of the deck is on the board or nowhere.
+    const order = Array.isArray(seatAttrs.deckOrder) ? seatAttrs.deckOrder.slice(0, MAX_ORDER).filter((id): id is string => typeof id === 'string') : undefined;
+    if (order) out.next = order;
+    else out.orderUnknown = file.header.Visibility === 'full' ? 'not-recorded' : 'not-full';
     if (!line) return out;
 
     if (line.complete !== true) {
         out.seen = (Array.isArray(line.main) ? line.main : []).map((e) => (Array.isArray(e) ? e[0] : undefined)).filter((id): id is string => typeof id === 'string');
-        out.orderUnknown = 'not-full';
         return out;
     }
 
     const left = new Map<string, number>();
     for (const { cardId, count } of counted(line.main)) left.set(cardId, (left.get(cardId) ?? 0) + count);
-    // Every card of the seat's deck that is on the board is out of the deck, whoever holds it now.
-    // A deck card that is only being looked at (zone `deck`) is still in it.
+    // Every card the seat owns that is on the board outside its deck is out of the deck, whoever
+    // holds it now. A deck card that is only being looked at (zone `deck`) is still in it. Tokens,
+    // the leaders and the base were never in it.
+    const notDeckCards = new Set<unknown>([...(Array.isArray(line.leaders) ? line.leaders : []), line.base]);
     for (const e of Object.values(sb.board.entities)) {
-        if (!isSeat(e.owner) || e.owner !== seat || typeof e.card !== 'string' || e.zone === 'deck' || isToken(e.card)) continue;
+        if (!isSeat(e.owner) || e.owner !== seat || typeof e.card !== 'string' || e.zone === 'deck' || isToken(e.card) || notDeckCards.has(e.card)) continue;
         const have = left.get(e.card);
         if (have !== undefined && have > 0) left.set(e.card, have - 1);
     }
@@ -123,16 +108,5 @@ export function seatDeck(file: SwuPgnFile, timeline: StepTimeline, index: number
     const side = counted(line.sideboard);
     if (side.length) out.sideboard = side;
 
-    const order = Array.isArray(line.order) ? line.order.filter((id): id is string => typeof id === 'string') : undefined;
-    if (!order?.length) {
-        out.orderUnknown = 'not-full';
-    } else if (!timeline.hasBlocks) {
-        out.orderUnknown = 'no-blocks';
-    } else if ((orderLost !== undefined && index >= orderLost) || deckCount === undefined || deckCount > order.length) {
-        out.orderUnknown = 'changed';
-    } else {
-        // Only draws from the top so far: what is left is the tail of the starting order.
-        out.next = order.slice(order.length - deckCount);
-    }
     return out;
 }

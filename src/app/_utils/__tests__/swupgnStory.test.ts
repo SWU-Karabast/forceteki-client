@@ -69,7 +69,7 @@ describe('buildStory: a file with no blocks', () => {
         const story = buildStory(o.file, o.timeline, seatName);
         expect(story.every((s) => s.source === 'boards')).toBe(true);
         expect(story[0]).toMatchObject({ label: OPENING, lines: [{ text: OPENING, depth: 0 }] });
-        expect(story[83]).toMatchObject({ label: 'Strafing Gunship: 3 damage (3 of 4)', extra: 3, turn: 2 });
+        expect(story[83]).toMatchObject({ label: 'Smuggling Compartment: Player 2\'s space arena → Player 2\'s discard pile', extra: 3, turn: 2 });
         // A decision that changed nothing on the board is a step all the same.
         expect(story[7]).toMatchObject({ label: NO_CHANGE, extra: 0, lines: [{ text: NO_CHANGE, depth: 0 }] });
         const text = storyText(o.file, o.timeline, story);

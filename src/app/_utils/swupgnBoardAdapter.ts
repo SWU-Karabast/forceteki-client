@@ -129,6 +129,24 @@ export function seatOf(e: Entity | undefined): Seat | undefined {
     return e ? (isSeat(e.controller) ? e.controller : isSeat(e.owner) ? e.owner : undefined) : undefined;
 }
 
+/**
+ * Entity keys in the order a viewer shows them: by `pos`, an entity's place among the entities
+ * that share its zone, its seat and its parent (SPEC §7.3, [W-68]). In a row place 0 is the first
+ * card; in a pile (the discard pile) place 0 is the bottom card, so the top card comes last.
+ *
+ * An entity with no place comes after those that have one, in the order `keys` gives. A file
+ * gives none to a card in a hand its viewer cannot see into ([R-18]), and a writer may write
+ * none at all: such cards are in a fixed order that says nothing about the game.
+ */
+export function byPlace(entities: Readonly<Record<string, Entity>>, keys: readonly string[]): string[] {
+    const place = (k: string): number => num(entities[k]?.a.pos) ?? Number.POSITIVE_INFINITY;
+    return [...keys].sort((x, y) => {
+        const a = place(x);
+        const b = place(y);
+        return a === b ? 0 : a < b ? -1 : 1;
+    });
+}
+
 /** Whether an entity is a lasting effect, not a card: `kind` `effect`, or no zone at all (SPEC §7.3). */
 export function isEffect(e: Entity): boolean {
     return e.a.kind === 'effect' || e.zone === undefined;
@@ -249,9 +267,8 @@ function roleOf(e: Entity, h: Header): 'leader' | 'base' | undefined {
 /**
  * Map a board to the live board's gameState.
  *
- * `sb.arrival` orders each pile: the board is a map with no order, so a zone is laid out in the
- * order the file moved things into it (display order only). `seatToId` names the two players
- * to the board components.
+ * Each row and pile is laid out by the place the file gives each card (`byPlace`). `seatToId`
+ * names the two players to the board components.
  */
 export function adaptBoard(sb: StepBoard, file: SwuPgnFile, seatToId: SeatToPlayerId, opts: AdaptOptions = {}): any {
     const board: Board = sb.board;
@@ -263,9 +280,8 @@ export function adaptBoard(sb: StepBoard, file: SwuPgnFile, seatToId: SeatToPlay
         return Object.prototype.hasOwnProperty.call(board.entities, key) ? board.entities[key] : undefined;
     };
 
-    const keys = Object.keys(board.entities)
-        .filter((k) => !FIXED.has(k) && !isEffect(board.entities[k]))
-        .sort((x, y) => (sb.arrival[x] ?? 0) - (sb.arrival[y] ?? 0));
+    // One sort for the whole board: each pile below takes its own cards out of it in order.
+    const keys = byPlace(board.entities, Object.keys(board.entities).filter((k) => !FIXED.has(k) && !isEffect(board.entities[k])));
 
     for (const key of keys) {
         const e = board.entities[key];
@@ -335,7 +351,9 @@ export function adaptBoard(sb: StepBoard, file: SwuPgnFile, seatToId: SeatToPlay
         const base = mine.bases[0] ?? headerCard(ids.base, 'base', playerId, ctx.names);
         if (opts.attack?.def === `p${seat}`) base.isDefender = true;
         // `handCount` is every card in the hand, known or not (SPEC §22.1); the entities are the
-        // ones this file identifies. Known cards first, face-down placeholders for the rest.
+        // ones this file identifies. A hand the viewer sees into is all entities, each with its
+        // place. In one it does not, a known card has no place ([R-18]): the known cards are
+        // shown together ahead of the face-down ones, which is a grouping and not where they sit.
         const handCount = num(p.handCount);
         const hand = handCount === undefined
             ? mine.hand

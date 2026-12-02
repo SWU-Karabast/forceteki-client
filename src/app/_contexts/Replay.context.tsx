@@ -17,7 +17,7 @@ import { attackOfStep, stepTransitions, type Transition } from '@/app/_utils/rep
 import { changedKeys, diffBoards, type BoardChange } from '@/app/_utils/swupgnChanges';
 import { buildStory, storyText, type StepStory } from '@/app/_utils/swupgnStory';
 import { parseSetId } from '@/app/_utils/swupgnBoardAdapter';
-import { orderLostAt, seatDeck, type SeatDeck } from '@/app/_utils/swupgnDeck';
+import { seatDeck, type SeatDeck } from '@/app/_utils/swupgnDeck';
 import { activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
 import { fileNotes as fileNotesOf, type FileNote } from '@/app/_utils/swupgnFileNotes';
 import { triggerBlobDownload, sanitizeFilename } from '@/app/_utils/downloadBlob';
@@ -30,8 +30,8 @@ export interface IReplayContextType {
     connectedPlayer: string;
     getOpponent: (p: string) => string;
 
-    /** The board's active effects in the live trays' shape; `null` when the file records none. */
-    ongoingEffects: IOngoingEffectSummary[] | null;
+    /** The board's active effects in the live trays' shape. Empty when none is in force ([W-31]). */
+    ongoingEffects: IOngoingEffectSummary[];
 
     /** The file as it was opened: what annotations, export and share links are about. */
     source: OpenedReplay;
@@ -289,12 +289,10 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
     const ongoingEffects = useMemo(() => ongoingEffectSummaries(board.board, SEAT_TO_ID, words), [board, words]);
     const effectNotes = useMemo(() => effectNotesByEntity(board.board, words), [board, words]);
 
-    // When each deck's starting order stops being known: once per file on screen.
-    const orderLost = useMemo<Record<Seat, number | undefined>>(() => ({ 1: orderLostAt(timeline, 1), 2: orderLostAt(timeline, 2) }), [timeline]);
     const deckNow = useMemo<Record<Seat, SeatDeck>>(() => ({
-        1: seatDeck(file, timeline, index, 1, orderLost[1]),
-        2: seatDeck(file, timeline, index, 2, orderLost[2]),
-    }), [file, timeline, index, orderLost]);
+        1: seatDeck(file, timeline, index, 1),
+        2: seatDeck(file, timeline, index, 2),
+    }), [file, timeline, index]);
 
     // About the file as opened: a redacted view of it is the viewer's own making.
     const fileNotes = useMemo(() => fileNotesOf(replay.file, replay.timeline, replay.warnings), [replay]);

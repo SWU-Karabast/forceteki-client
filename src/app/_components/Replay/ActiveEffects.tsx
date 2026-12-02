@@ -8,26 +8,30 @@ import { useReplay } from '@/app/_contexts/Replay.context';
 /**
  * What is in force on the board at this step: lasting effects and spent limited abilities.
  *
- * Both are read off the board's own entities (SPEC §7.3, §22.1). A writer SHOULD record lasting
- * effects and need not, and a view holds only the effects whose source its seat knew. So this
- * box lists what the board holds and is simply absent when it holds none: it never says "no
- * active effects", which a file cannot.
+ * Both are read off the board's own entities (SPEC §7.3, §22.1). A writer records every lasting
+ * effect while it lasts ([W-31]), so a board with none has none in force, and the box says so.
+ * A view of one seat holds only the effects whose source that seat knew.
  */
 const ActiveEffects: React.FC = () => {
     const { activeEffects, spentAbilities } = useReplay();
     const [open, setOpen] = useState(true);
     const effects = activeEffects;
     const spent = spentAbilities;
-    const count = effects.length + spent.length;
-    if (count === 0) return null;
+    if (effects.length + spent.length === 0) {
+        return (
+            <Box sx={styles.root}>
+                <Typography variant="caption" sx={styles.none}>No active effects</Typography>
+            </Box>
+        );
+    }
 
     return (
         <Box sx={styles.root}>
             <Box component="button" type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={styles.toggle}>
                 <AutoAwesomeOutlined sx={{ fontSize: 14 }} />
                 <Typography variant="caption" sx={styles.title}>
-                    {effects.length > 0 && `${effects.length} active effect${effects.length === 1 ? '' : 's'}`}
-                    {effects.length > 0 && spent.length > 0 && ' · '}
+                    {effects.length > 0 ? `${effects.length} active effect${effects.length === 1 ? '' : 's'}` : 'No active effects'}
+                    {spent.length > 0 && ' · '}
                     {spent.length > 0 && `${spent.length} spent abilit${spent.length === 1 ? 'y' : 'ies'}`}
                 </Typography>
                 <ExpandMore sx={styles.expandIcon(open)} />
@@ -93,5 +97,9 @@ const styles = {
     spentRow: {
         display: 'list-item',
         color: 'rgba(255,255,255,0.5)',
+    },
+    none: {
+        display: 'block',
+        color: 'rgba(255,255,255,0.45)',
     },
 };
