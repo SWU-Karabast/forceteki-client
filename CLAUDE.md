@@ -59,6 +59,20 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   consecutive boards; the story (`swupgnStory.ts`), the animator's transitions
   (`replayTransitions.ts`) and the review tabs (`replayInsights.ts`) all use blocks when a step has
   them and that difference when it does not. Board-derived text says what changed, never why.
+- **What a block says beyond its render line.** The SDK's `render` does not word a block's `by`
+  (the seat that chose), its `how` (the way it happened), an `ability` or `trigger` block's `text`
+  (the ability's name) or who won. `swupgnBlockWords.ts` adds them to that block's own line
+  (`renderedLines` in `swupgnStory.ts`). A `how` value or a block kind the viewer does not know is
+  shown as written, never dropped. A block's `ability` id is opaque: it only ties a block to an
+  `abilityUses` entry or an effect by equality (`abilityNames` in `swupgnEffects.ts`), and is never
+  shown or branched on.
+- **Read the board, do not derive it.** A pass is `g.lastPass`. The attack arrow is `g.attacker`
+  and `g.defender`, which a board holds only while an attack is being resolved at that step: no
+  arrow is worked out from blocks or from damage. In play is the zone registry's `inPlay` flag
+  (`swupgnZones.ts`), never a list of zone names. Credits and the Force are seat attributes, never
+  entities. `power` and `hp` on an attached card are what it gives its host and are shown as a
+  modifier (`statModifierOf`), never as a card's own numbers. `keywords`, `traits` and `blank` may
+  be on any card.
 - **Count blocks, never moves into a zone.** Plays, draws, discards and resources paid are counted
   from blocks only. A file with no blocks shows "not recorded", never zero.
 - **Order is `pos`, never record order.** Each row and pile is sorted by the place the file gives
@@ -67,9 +81,14 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   cards are in a fixed order, and file health says so (`timeline.hasPlaces`).
 - **Decks.** What is left in a deck is the complete `DECKS` line less the seat's entities outside
   zone `deck` (`swupgnDeck.ts`). Next draws are the seat's `deckOrder` on the board, in a `full`
-  file whose writer wrote it, and are worked out from nothing else.
-- **Effects are required of a writer**, so a board with no effect entity has none in force and the
-  viewer says "No active effects". A `choice` block's `text` is the option chosen and is in every view.
+  file whose writer wrote it, and are worked out from nothing else. In a file with no `deckOrder`,
+  the known top and bottom of a deck come from `deck` blocks only, until a `shuffle`
+  (`deckKnowledge`): never from board state, and it forgets whenever the blocks stop accounting
+  for the deck's count.
+- **Effects are required of a writer**, with `text`, so a board with no effect entity has none in
+  force and the viewer says "No active effects". An effect can come onto a seat's board later than
+  it began (a `reveal` with no `card`), so the story says it "appears", not that it begins. A
+  `choice` block's `text` is the option chosen and is in every view.
 - **Views.** A perspective file opens from its seat. A `full` file can be shown as either seat or
   the public through the SDK's `redact`; the viewer never decides what a seat could see. Entity
   ids differ per view, so nothing keyed by one crosses a change of view. Two stored files of one
@@ -77,8 +96,11 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
 - **Never shown or looked for:** the `Match` hash (it only groups games; the game number is shown),
   a deck's name or id, a lobby id. None is in a file.
 - **Tests** read the conformance vectors out of the installed package
-  (`__tests__/vectors.ts`), plus a real blockless lobby game in all four views
-  (`__tests__/fixtures/real-game.*.swupgn`, described in `__tests__/files.ts`).
+  (`__tests__/vectors.ts`), plus two real blockless lobby games in all four views, described in
+  `__tests__/files.ts`: `fixtures/real-game.*.swupgn` (an older writer: no `pos`, no effect text)
+  and `fixtures/current-game.*.swupgn` (places, deck order, upgrade modifiers, effect text, passes
+  and attacks). A field no vector carries yet is tested on a vector with lines rewritten
+  (`editedVectorText`), opened through `openReplay` so the validator has passed it.
 - Do not run `npm run build` while `npm run dev` is running: both write `.next`, and the dev server
   then serves 404s for its own chunks until it is restarted.
 
