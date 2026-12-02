@@ -61,6 +61,15 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   them and that difference when it does not. Board-derived text says what changed, never why.
 - **Count blocks, never moves into a zone.** Plays, draws, discards and resources paid are counted
   from blocks only. A file with no blocks shows "not recorded", never zero.
+- **Order is `pos`, never record order.** Each row and pile is sorted by the place the file gives
+  each card (`byPlace` in `swupgnBoardAdapter.ts`); in a pile place 0 is the bottom. A file gives no
+  place to a card in a hand its viewer cannot see into, and a writer may write none at all: those
+  cards are in a fixed order, and file health says so (`timeline.hasPlaces`).
+- **Decks.** What is left in a deck is the complete `DECKS` line less the seat's entities outside
+  zone `deck` (`swupgnDeck.ts`). Next draws are the seat's `deckOrder` on the board, in a `full`
+  file whose writer wrote it, and are worked out from nothing else.
+- **Effects are required of a writer**, so a board with no effect entity has none in force and the
+  viewer says "No active effects". A `choice` block's `text` is the option chosen and is in every view.
 - **Views.** A perspective file opens from its seat. A `full` file can be shown as either seat or
   the public through the SDK's `redact`; the viewer never decides what a seat could see. Entity
   ids differ per view, so nothing keyed by one crosses a change of view. Two stored files of one
