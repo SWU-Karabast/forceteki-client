@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse, render, type SwuPgnFile, type SwuRecord } from '@swupgn/format';
 import { buildStory, renderedLines, storyText, NO_CHANGE, OPENING } from '../swupgnStory';
+import { blockDetails } from '../swupgnBlockWords';
 import { openReplay } from '../swupgnOpen';
 import { StepTimeline } from '../swupgnTimeline';
 import { positiveFiles } from './vectors';
@@ -110,7 +111,11 @@ describe('storyText: a file with blocks', () => {
 
 describe('what render leaves out: the ability\'s name, the way it happened, who chose', () => {
     it('adds nothing to a file whose blocks carry none of them: the lines are render\'s own', () => {
-        for (const name of positiveFiles) {
+        const plain = positiveFiles.filter((name) => openVector(name).file.records.every((r) => r.t !== 'block' || blockDetails(r, seatName).length === 0));
+        // real-game carries ability names, `how` and `by`, so it is not one of them.
+        expect(plain).toContain('tiny.full');
+        expect(plain).not.toContain('real-game.full');
+        for (const name of plain) {
             const o = openVector(name);
             expect(renderedLines(o.file).join('\n'), name).toBe(render(o.file));
         }
@@ -122,12 +127,17 @@ describe('what render leaves out: the ability\'s name, the way it happened, who 
         for (const name of positiveFiles.filter((n) => n.endsWith('.full'))) {
             const o = openVector(name);
             const at = o.file.records.map((r, i) => (r.t === 'block' ? i : -1)).filter((i) => i !== -1);
+            // A file may have blocks with a `by` of their own: the edited block adds one line that says who chose.
+            const before = renderedLines(o.file).filter((l) => l.includes('chose)')).length;
             for (const i of at) {
                 const records = o.file.records.map((r, k): SwuRecord => (k === i && r.t === 'block' ? { ...r, kind: `zz${i}`, p: 1, by: 2 } : r));
                 const lines = renderedLines({ ...o.file, records } as SwuPgnFile);
-                const marked = lines.filter((l) => l.includes('chose)'));
-                expect(marked, `${name} record ${i}`).toHaveLength(1);
-                expect(marked[0], `${name} record ${i}`).toContain(`zz${i}`);
+                const was = o.file.records[i] as { by?: unknown; p?: unknown };
+                const had = was.by === 2 && was.p !== 2 ? 1 : 0;
+                expect(lines.filter((l) => l.includes('chose)')), `${name} record ${i}`).toHaveLength(before + 1 - had);
+                const own = lines.filter((l) => l.includes(`zz${i}`));
+                expect(own, `${name} record ${i}`).toHaveLength(1);
+                expect(own[0], `${name} record ${i}`).toContain('Player 2 chose)');
             }
         }
     });

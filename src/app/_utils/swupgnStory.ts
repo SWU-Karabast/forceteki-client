@@ -1,7 +1,7 @@
 import { render, type BlockRecord, type Seat, type SwuPgnFile } from '@swupgn/format';
 import { flatten } from './displayText';
 import { formatRoundPhase } from './replayPosition';
-import { blockDetails, withDetails } from './swupgnBlockWords';
+import { blockDetails, sourcesThatLeft, withDetails } from './swupgnBlockWords';
 import { changeLines, diffBoards, type WordContext } from './swupgnChanges';
 import { cardNames } from './swupgnNames';
 import type { StepTimeline } from './swupgnTimeline';
@@ -106,42 +106,59 @@ export function renderedLines(file: SwuPgnFile): string[] {
     if (lines.filter((l) => LINE.test(l)).length !== blocks.length) return lines;
     // A seat is named as `render` names it, so a line reads in one voice.
     const seat = (p: Seat): string => (p === 1 ? flat.header.P1 : flat.header.P2) || `Player ${p}`;
+    const left = sourcesThatLeft(flat);
     let k = 0;
-    return lines.map((raw) => (LINE.test(raw) ? withDetails(raw, blockDetails(blocks[k++], seat)) : raw));
+    return lines.map((raw) => {
+        if (!LINE.test(raw)) return raw;
+        const b = blocks[k++];
+        return withDetails(raw, blockDetails(b, seat, left.get(b.id)));
+    });
 }
 
 /** `render(file)`, read back as lines per step: frame index -> the lines under its "Step N" header. */
 function renderedByStep(file: SwuPgnFile, timeline: StepTimeline): Map<number, StoryLine[]> {
     const out = new Map<number, StoryLine[]>();
-    let current: StoryLine[] | null = null;
+    const linesOf = (index: number): StoryLine[] => {
+        const own = out.get(index) ?? [];
+        out.set(index, own);
+        return own;
+    };
+    // Where the line at each depth was filed: its step (undefined: nowhere) and the depth it
+    // was told at there, so that the lines under it follow it.
+    interface Filed { index: number | undefined; offset: number }
+    const filed: Filed[] = [];
+    let current: number | undefined;
     for (const raw of renderedLines(file)) {
         const header = STEP_HEADER.exec(raw);
         if (header) {
-            const index = timeline.indexOfSeq(Number(header[1]));
-            current = index === undefined ? null : (out.get(index) ?? []);
-            if (index !== undefined && current) out.set(index, current);
+            current = timeline.indexOfSeq(Number(header[1]));
             continue;
         }
         const line = LINE.exec(raw);
         if (!line) {
             // A round banner, "After the last step", a blank line: none belongs to a step.
-            if (!raw.startsWith(' ')) current = raw.startsWith('===') ? current : null;
+            if (!raw.startsWith(' ') && !raw.startsWith('===')) current = undefined;
             continue;
         }
         const depth = line[1].length / 3;
         // `render` tells a block under its parent, and marks one that belongs to a later step
-        // than its parent with that step ("(step 10) ..."). It is filed under its own step here.
+        // than its parent with that step ("(step 10) ..."). It is filed under its own step here,
+        // as a top-level line, and the lines under it go with it: a line with no mark is in
+        // the step of the line above it.
         const later = depth > 0 ? LATER_STEP.exec(line[2]) : null;
-        if (later) {
-            const index = later[1] === undefined ? undefined : timeline.indexOfSeq(Number(later[1]));
-            if (index !== undefined) {
-                const own = out.get(index) ?? [];
-                out.set(index, own);
-                own.push({ text: later[2], depth: 0 });
-            }
-            continue;
+        let at: Filed;
+        let text = line[2];
+        if (depth === 0) {
+            at = { index: current, offset: 0 };
+        } else if (later) {
+            at = { index: later[1] === undefined ? undefined : timeline.indexOfSeq(Number(later[1])), offset: depth };
+            text = later[2];
+        } else {
+            at = filed[depth - 1] ?? { index: undefined, offset: 0 };
         }
-        current?.push({ text: line[2], depth });
+        filed.length = depth;
+        filed[depth] = at;
+        if (at.index !== undefined) linesOf(at.index).push({ text, depth: depth - at.offset });
     }
     return out;
 }

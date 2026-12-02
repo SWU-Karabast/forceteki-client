@@ -1,4 +1,4 @@
-import type { BlockRecord, Seat } from '@swupgn/format';
+import { applyRecord, emptyBoard, type BlockRecord, type Seat, type SwuPgnFile } from '@swupgn/format';
 import { displayText, shorten } from './displayText';
 
 /**
@@ -38,16 +38,70 @@ export function howWords(kind: unknown, how: unknown): string | undefined {
     return known && has(known, how) ? known[how] : safe(how);
 }
 
+/** The kinds whose `src` is absent when its card had left the board before the block was written (W-72). */
+const SOURCE_MAY_HAVE_LEFT: ReadonlySet<string> = new Set(['trigger', 'heal', 'exhaust', 'ready', 'search', 'name']);
+
+/** The kinds whose `src` is the card a block is about; for any other kind it is its one target. */
+const SOURCE_IS_SRC: ReadonlySet<string> = new Set(['trigger', 'ability', 'play', 'deploy', 'heal', 'exhaust', 'ready', 'search', 'name']);
+
 /**
- * The details of a block that its `render` line leaves out, in reading order: the ability's
- * name, the way it happened, who won (a `gameEnd`), who chose. Empty for most blocks.
+ * The card behind each block that has no `src` because that card had left the board when the
+ * block was written (W-72), by block id. The block's `parent` leads back to the block that last
+ * named the card: a `trigger` or other ability block by its `src`, a `defeat` or a `deck` by
+ * its one target, and a parent with no `src` of its own by its own parent. The name is the
+ * card's when that block was written, as `render` names it. A block whose parent names no
+ * card, or more than one, has none here: the card is not guessed.
  */
-export function blockDetails(b: BlockRecord, seatName: (seat: Seat) => string): string[] {
+export function sourcesThatLeft(file: SwuPgnFile): Map<unknown, string> {
+    const names = new Map<string, string>();
+    for (const c of file.cards) if (c && typeof c.id === 'string' && typeof c.name === 'string') names.set(c.id, c.name);
+    const board = emptyBoard();
+    const nameOf = (ref: unknown): string | undefined => {
+        if (typeof ref !== 'number' && typeof ref !== 'string') return undefined;
+        const card = board.entities[String(ref)]?.card;
+        return typeof card === 'string' ? (names.get(card) ?? card) : undefined;
+    };
+    // What each block was about, by id, named when it was written.
+    const about = new Map<unknown, string | undefined>();
+    const out = new Map<unknown, string>();
+    for (const r of file.records) {
+        try {
+            applyRecord(board, r);
+        } catch {
+            // As in `render`: a record the applier rejects names nothing, and stops nothing.
+        }
+        if (!r || typeof r !== 'object' || r.t !== 'block') continue;
+        const kind = typeof r.kind === 'string' ? r.kind : '';
+        let card: string | undefined;
+        if (r.src === undefined && SOURCE_MAY_HAVE_LEFT.has(kind)) {
+            card = r.parent === undefined ? undefined : about.get(r.parent);
+            if (card !== undefined) out.set(r.id, card);
+        } else if (SOURCE_IS_SRC.has(kind)) {
+            card = nameOf(r.src);
+        } else if (Array.isArray(r.targets) && r.targets.length === 1) {
+            card = nameOf(r.targets[0]);
+        }
+        about.set(r.id, card);
+    }
+    return out;
+}
+
+/**
+ * The details of a block that its `render` line leaves out, in reading order: the card whose
+ * ability it is when that card had left the board (`source`, from `sourcesThatLeft`), the
+ * ability's name, the way it happened, the cards a `deck` block put there that it does not
+ * name, who won (a `gameEnd`), who chose. Empty for most blocks.
+ */
+export function blockDetails(b: BlockRecord, seatName: (seat: Seat) => string, source?: string): string[] {
     const out: string[] = [];
+    if (source !== undefined && b.src === undefined) out.push(`${b.kind === 'trigger' ? '' : 'by '}${safe(source)}, which had left the board`);
     // A choice's text and a name's are in the line already; any other kind's `text` is for a human and stays as the SDK treats it.
     if ((b.kind === 'ability' || b.kind === 'trigger') && typeof b.text === 'string' && b.text.trim()) out.push(safe(b.text));
     const inLine = typeof b.kind === 'string' && has(HOW_IN_LINE, b.kind) && typeof b.how === 'string' && HOW_IN_LINE[b.kind].has(b.how);
     const how = inLine ? undefined : howWords(b.kind, b.how);
+    // A `deck` block names only the cards that are still entities (§22.4): its `amount` counts them all.
+    const named = Array.isArray(b.targets) ? b.targets.length : 0;
+    if (b.kind === 'deck' && named > 0 && typeof b.amount === 'number' && b.amount > named) out.push(`${b.amount} cards in all`);
     if (b.kind === 'gameEnd') {
         if (isSeat(b.p)) out.push(`${seatName(b.p)} wins`);
         if (how) out.push(how);

@@ -65,7 +65,12 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   (`renderedLines` in `swupgnStory.ts`). A `how` value or a block kind the viewer does not know is
   shown as written, never dropped. A block's `ability` id is opaque: it only ties a block to an
   `abilityUses` entry or an effect by equality (`abilityNames` in `swupgnEffects.ts`), and is never
-  shown or branched on.
+  shown or branched on. A block of a kind whose `src` is optional (W-72) has none when its card
+  had left the board: its `parent` leads to the block that last named it, and `sourcesThatLeft`
+  names the card from there ("which had left the board"), or names nothing rather than guess. A
+  `deck` block names only the cards still entities; `amount` counts them all ("3 cards in all").
+  `render` nests a block under its parent and marks one of a later step; the story files it, and
+  the lines under it, under that later step.
 - **Read the board, do not derive it.** A pass is `g.lastPass`. The attack arrow is `g.attacker`
   and `g.defender`, which a board holds only while an attack is being resolved at that step: no
   arrow is worked out from blocks or from damage. In play is the zone registry's `inPlay` flag
@@ -103,7 +108,9 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   (`__tests__/vectors.ts`), plus two real blockless lobby games in all four views, described in
   `__tests__/files.ts`: `fixtures/real-game.*.swupgn` (an older writer: no `pos`, no effect text)
   and `fixtures/current-game.*.swupgn` (places, deck order, upgrade modifiers, effect text, passes
-  and attacks). A field no vector carries yet is tested on a vector with lines rewritten
+  and attacks). The `real-game` vector is a whole game with blocks: `swupgnRealGameVector.test.ts`
+  drives everything the viewer shows through its 114 steps in four profiles, and checks that a
+  seat's or the public file names no card its `CARDS` section does not hold. A field no vector carries yet is tested on a vector with lines rewritten
   (`editedVectorText`), opened through `openReplay` so the validator has passed it.
 - Do not run `npm run build` while `npm run dev` is running: both write `.next`, and the dev server
   then serves 404s for its own chunks until it is restarted.

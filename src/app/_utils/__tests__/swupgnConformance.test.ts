@@ -33,8 +33,8 @@ function scrambled(n: number): number[] {
 
 describe('SWU-PGN conformance: the suite itself', () => {
     it('is the one this viewer was ported against', () => {
-        expect(manifest.vectors.map((v) => v.name)).toEqual(['tiny', 'attachments', 'effects-and-uses', 'known-in-hand', 'hand-loss-x', 'hand-loss-u', 'zone-order']);
-        expect(positiveFiles).toHaveLength(28);
+        expect(manifest.vectors.map((v) => v.name)).toEqual(['tiny', 'attachments', 'effects-and-uses', 'known-in-hand', 'hand-loss-x', 'hand-loss-u', 'zone-order', 'real-game']);
+        expect(positiveFiles).toHaveLength(32);
         expect(manifest.negative).toHaveLength(28);
     });
 
