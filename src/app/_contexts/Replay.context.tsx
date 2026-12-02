@@ -18,7 +18,7 @@ import { changedKeys, diffBoards, type BoardChange } from '@/app/_utils/swupgnCh
 import { buildStory, storyText, type StepStory } from '@/app/_utils/swupgnStory';
 import { parseSetId } from '@/app/_utils/swupgnBoardAdapter';
 import { seatDeck, type SeatDeck } from '@/app/_utils/swupgnDeck';
-import { abilityNames, activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
+import { abilityNames, activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, counterRows, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
 import { fileNotes as fileNotesOf, type FileNote } from '@/app/_utils/swupgnFileNotes';
 import { triggerBlobDownload, sanitizeFilename } from '@/app/_utils/downloadBlob';
 import { readPrefs, PREFS_KEY, DEFAULT_PREFS } from '@/app/_utils/replayPrefs';
@@ -88,6 +88,9 @@ export interface IReplayContextType {
     /** The lasting effects and spent limited abilities the current board holds. An empty list is "none recorded", not "none". */
     activeEffects: EffectRow[];
     spentAbilities: SpentAbilityRow[];
+
+    /** The plan and blast counters a seat has taken this round, where the game has them. */
+    countersTaken: EffectRow[];
 
     /** What the viewer has to say about the opened file: the validator's warnings, where it came from, what kind of file it is. */
     fileNotes: FileNote[];
@@ -286,6 +289,7 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
     const words = useMemo(() => ({ names, seatName: (seat: Seat) => SEAT_TO_ID[seat], abilityName: abilityNames(timeline) }), [names, timeline]);
     const activeEffects = useMemo(() => activeEffectRows(board.board, words), [board, words]);
     const spentAbilities = useMemo(() => spentAbilityRows(board.board, words), [board, words]);
+    const countersTaken = useMemo(() => counterRows(board.board, words), [board, words]);
     const ongoingEffects = useMemo(() => ongoingEffectSummaries(board.board, SEAT_TO_ID, words), [board, words]);
     const effectNotes = useMemo(() => effectNotesByEntity(board.board, words), [board, words]);
 
@@ -367,12 +371,12 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
         sourceView, view, viewChoices, setView,
         currentIndex: index, totalFrames, board, prevBoard, replayId,
         names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
-        deckNow, activeEffects, spentAbilities, fileNotes,
+        deckNow, activeEffects, spentAbilities, countersTaken, fileNotes,
         clip, setClipStart, setClipEnd, clearClip,
         play, pause, isPlaying, speed, setSpeed, animate, setAnimate,
         stepForward, stepBack, seekTo, seekToSeq,
         bottomSeat, togglePerspective, currentPerspective: perspective,
-    }), [gameState, perspective, getOpponent, ongoingEffects, deckNow, activeEffects, spentAbilities, fileNotes, replay, file, timeline, sourceView, view, viewChoices, setView,
+    }), [gameState, perspective, getOpponent, ongoingEffects, deckNow, activeEffects, spentAbilities, countersTaken, fileNotes, replay, file, timeline, sourceView, view, viewChoices, setView,
         index, totalFrames, board, prevBoard, replayId, names, nameOfEntity, story, stepStory, changes, transitionsAt, downloadTextLog, chapterMarks, positionLabel,
         clip, setClipStart, setClipEnd, clearClip, play, pause, isPlaying, speed, setSpeed, animate,
         stepForward, stepBack, seekTo, seekToSeq, bottomSeat, togglePerspective]);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { howCounts, keyMoments, recordedChoices, resourceChoices, resourcingReport, roundDigests } from '../replayInsights';
+import { howCounts, keyMoments, madeCounts, recordedChoices, resourceChoices, resourcingReport, roundDigests } from '../replayInsights';
 import { StepTimeline } from '../swupgnTimeline';
 import { editedVectorText, openCurrent, openReal, openText, openVector, seatName, withoutBlocks } from './files';
 
@@ -208,5 +208,39 @@ describe('keyMoments: leaving play, by the zone registry', () => {
         expect(moments.filter((m) => m.kind === 'result').map((m) => m.text)).toEqual(['The game ends: Player 2 wins']);
         expect(moments.filter((m) => m.kind === 'leftPlay').length).toBeGreaterThan(3);
         for (const m of moments.filter((x) => x.kind === 'leftPlay')) expect(m.text).toMatch(/(ground|space) arena → .* discard pile$/);
+    });
+});
+
+describe('madeCounts: tokens created and counters taken, from blocks', () => {
+    it('counts the tokens each seat\'s token blocks say it created', () => {
+        // tiny: Player 2's Bodhi Rook play gives a Shield. attachments: Player 1 gets an Experience token.
+        expect(madeCounts(openVector('tiny.full').timeline)).toEqual([{ seat: 2, kind: 'token', text: 'Tokens created', count: 1 }]);
+        expect(madeCounts(openVector('attachments.full').timeline)).toContainEqual({ seat: 1, kind: 'token', text: 'Tokens created', count: 1 });
+        // Every view holds the block: a token is created in front of both seats.
+        for (const view of ['p1', 'p2', 'public']) expect(madeCounts(openVector(`tiny.${view}`).timeline), view).toEqual([{ seat: 2, kind: 'token', text: 'Tokens created', count: 1 }]);
+    });
+
+    it('takes a token block\'s amount, and counts each plan and blast block once', () => {
+        const o = openVector('tiny.full');
+        const last = o.file.records.length - 1;
+        const file = { ...o.file, records: [...o.file.records.slice(0, last),
+            { t: 'block' as const, id: 9001, kind: 'token', p: 1 as const, amount: 3 },
+            { t: 'block' as const, id: 9002, kind: 'plan', p: 1 as const },
+            { t: 'block' as const, id: 9003, kind: 'blast', p: 2 as const },
+            { t: 'block' as const, id: 9004, kind: 'blast', p: 2 as const },
+            o.file.records[last]] };
+        expect(madeCounts(new StepTimeline(file))).toEqual([
+            { seat: 1, kind: 'plan', text: 'The plan counter taken', count: 1 },
+            { seat: 1, kind: 'token', text: 'Tokens created', count: 3 },
+            { seat: 2, kind: 'blast', text: 'The blast counter taken', count: 2 },
+            { seat: 2, kind: 'token', text: 'Tokens created', count: 1 },
+        ]);
+    });
+
+    it('is empty for a file with no blocks, whatever tokens its boards hold', () => {
+        const real = openCurrent('full');
+        expect(Object.values(real.timeline.at(78).board.entities).some((e) => e.a.kind === 'token')).toBe(true);
+        expect(madeCounts(real.timeline)).toEqual([]);
+        expect(madeCounts(withoutBlocks(openVector('tiny.full')).timeline)).toEqual([]);
     });
 });

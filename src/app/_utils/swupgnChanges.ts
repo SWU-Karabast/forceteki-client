@@ -1,6 +1,6 @@
 import type { Entity, Seat } from '@swupgn/format';
 import { displayText, shorten } from './displayText';
-import { isEffect, isHeldUpgrade, seatOf } from './swupgnBoardAdapter';
+import { cardWords, isEffect, isHeldUpgrade, seatOf } from './swupgnBoardAdapter';
 import { entityName, UNKNOWN_CARD, type CardNames } from './swupgnNames';
 import { isInPlayZone } from './swupgnZones';
 import type { StepBoard } from './swupgnTimeline';
@@ -43,6 +43,15 @@ export type BoardChange =
 
     /** `gives`: the card is attached to another, so the numbers are what it gives its host, not its own (SPEC §22.1). */
     | { kind: 'stats'; key: string; power: [number, number] | undefined; hp: [number, number] | undefined; gives?: true }
+
+    /**
+     * A card that stayed where it lay and was known on both boards has other keywords or traits
+     * than it had: what it gained and what it lost. Any card, not only a unit (SPEC §22.1).
+     */
+    | { kind: 'words'; key: string; attr: 'keywords' | 'traits'; gained: string[]; lost: string[] }
+
+    /** A card became blank, or stopped being blank, where it lay: any card (`blank`). */
+    | { kind: 'blank'; key: string; now: boolean }
     | { kind: 'deploy'; key: string; deployed: boolean }
     | { kind: 'flip'; key: string }
     | { kind: 'epic'; key: string }
@@ -140,6 +149,19 @@ export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardC
             const hp = h[0] !== undefined && h[1] !== undefined && h[0] !== h[1] ? [h[0], h[1]] as [number, number] : undefined;
             // The same card attached and not attached means two things by these numbers, so a change of host is no change of stats.
             if ((power || hp) && isHeldUpgrade(was) === isHeldUpgrade(now)) push({ kind: 'stats', key, power, hp, ...(isHeldUpgrade(now) ? { gives: true as const } : {}) });
+        }
+        // Keywords, traits and blank are compared only where the card lies and only when the file named it on both
+        // boards: a card carries the keywords that work where it is, so a move changes them without anything having
+        // happened to the card, and a card the viewer has just been shown gained nothing.
+        if (!moved && typeof was.card === 'string' && typeof now.card === 'string' && isHeldUpgrade(was) === isHeldUpgrade(now)) {
+            for (const attr of ['keywords', 'traits'] as const) {
+                const before = cardWords(was, attr);
+                const after = cardWords(now, attr);
+                const gained = after.filter((w) => !before.includes(w));
+                const lost = before.filter((w) => !after.includes(w));
+                if (gained.length || lost.length) push({ kind: 'words', key, attr, gained, lost });
+            }
+            if ((was.a.blank === true) !== (now.a.blank === true)) push({ kind: 'blank', key, now: now.a.blank === true });
         }
         if (typeof now.a.deployed === 'boolean' && was.a.deployed !== now.a.deployed && typeof was.a.deployed === 'boolean') {
             push({ kind: 'deploy', key, deployed: now.a.deployed });
@@ -308,6 +330,15 @@ export function changeLines(changes: readonly BoardChange[], prev: StepBoard | u
                 lines.push({ text: `${subject(c.key)}${c.gives ? ' now gives' : ''}: ${bits.join(', ')}`, weight: 2 });
                 break;
             }
+            case 'words': {
+                const noun = (n: number): string => (c.attr === 'keywords' ? '' : n === 1 ? 'the trait ' : 'the traits ');
+                const say = (verb: string, list: string[]): string => (list.length ? `${verb} ${noun(list.length)}${list.join(', ')}` : '');
+                lines.push({ text: `${subject(c.key)} ${[say('gains', c.gained), say('loses', c.lost)].filter(Boolean).join(', ')}`, weight: 2 });
+                break;
+            }
+            case 'blank':
+                lines.push({ text: c.now ? `${subject(c.key)} is blank: it has no abilities` : `${subject(c.key)} is no longer blank`, weight: 2 });
+                break;
             case 'deploy':
                 lines.push({ text: c.deployed ? `${name(c.key)} is deployed` : `${name(c.key)} is no longer deployed`, weight: 0 });
                 break;

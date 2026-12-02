@@ -116,6 +116,22 @@ export function effectNotesByEntity(board: Board, ctx: Ctx): Map<string, string[
     return out;
 }
 
+/**
+ * The plan and the blast counter, where a seat has taken one this round (`g.plan`, `g.blast`, SPEC
+ * §22.1): the counters of a two-seat Twin Suns game. The attribute is null while a counter is
+ * available and absent in a format that has none, and a board holds neither case: so a counter
+ * nobody has taken has no row, and nothing here says a game has counters at all.
+ */
+export function counterRows(board: Board, ctx: Ctx): EffectRow[] {
+    const g = board.entities.g?.a ?? {};
+    const out: EffectRow[] = [];
+    for (const counter of ['plan', 'blast'] as const) {
+        const seat = g[counter];
+        if (seat === 1 || seat === 2) out.push({ key: `g:${counter}`, seat, text: `The ${counter} counter: taken by ${ctx.seatName(seat)} this round` });
+    }
+    return out;
+}
+
 /** Limited abilities used up: an `abilityUses` entry whose count has reached its max (SPEC §22.1). */
 export function spentAbilityRows(board: Board, ctx: Ctx): SpentAbilityRow[] {
     const out: SpentAbilityRow[] = [];

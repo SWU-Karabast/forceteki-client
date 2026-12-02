@@ -67,6 +67,16 @@ export interface AdaptedCard {
     /** The card has lost its abilities (`blank`): any card, not only a unit. */
     isBlanked?: boolean;
 
+    /** The card's current traits, as the file lists them, on whatever kind of card (SPEC §22.1 `traits`). */
+    traits?: string[];
+
+    /**
+     * What the file says of this card that its picture may not: its current keywords and traits,
+     * and that it is blank (`cardFacts`). Shown under the card's hover preview, which every card
+     * in every zone has: a card in a hand, a resource, an upgrade, a base, a card in a pile.
+     */
+    fileFacts?: string;
+
     /** A base defeated, with or without lethal damage (`defeated`). */
     defeated?: boolean;
 
@@ -108,6 +118,27 @@ const isSeat = (v: unknown): v is Seat => v === 1 || v === 2;
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const count = (v: unknown): number => Math.min(Math.max(0, Math.trunc(num(v) ?? 0)), MAX_PILE);
 const strings = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : []);
+
+/** A card's keywords or traits as the file lists them, made safe to show. Any card may carry them (SPEC §22.1). */
+export const cardWords = (e: Entity | undefined, attr: 'keywords' | 'traits'): string[] =>
+    strings(e?.a[attr], MAX_KEYWORDS).map((w) => shorten(displayText(w))).filter((w) => w.length > 0);
+
+/**
+ * What the file says of a card beyond its picture, in one line: "Keywords: piloting · Traits:
+ * pilot, rebel · Blank: it has no abilities". Undefined when the file says none of it. The file
+ * holds a card's current keywords and traits, not its printed ones, and on a card that is not a
+ * unit in play only the keywords that work where it is.
+ */
+export function cardFacts(e: Entity): string | undefined {
+    const keywords = cardWords(e, 'keywords');
+    const traits = cardWords(e, 'traits');
+    const parts = [
+        keywords.length ? `Keywords: ${keywords.join(', ')}` : '',
+        traits.length ? `Traits: ${traits.join(', ')}` : '',
+        e.a.blank === true ? 'Blank: it has no abilities' : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : undefined;
+}
 
 /**
  * A printed card's set and number from its card id (`SET#NUM`, SPEC §6.1), or undefined for
@@ -206,7 +237,9 @@ function cardOf(key: string, e: Entity, zone: string, ctx: CardContext): Adapted
     const a = e.a;
     const setId = known ? parseSetId(e.card) : undefined;
     const tokenId = known ? tokenArtId(e.card) : undefined;
-    const keywords = strings(a.keywords, MAX_KEYWORDS).map((k) => shorten(displayText(k)));
+    const keywords = cardWords(e, 'keywords');
+    const traits = cardWords(e, 'traits');
+    const facts = cardFacts(e);
     const aspects = strings(a.aspects, 8);
     const held = isHeldUpgrade(e);
     const power = held ? undefined : num(a.power);
@@ -237,6 +270,8 @@ function cardOf(key: string, e: Entity, zone: string, ctx: CardContext): Adapted
         ...(aspects.length ? { aspects } : {}),
         ...(keywords.length ? { keywords, sentinel: keywords.some((k) => k === 'sentinel') } : {}),
         ...(a.blank === true ? { isBlanked: true } : {}),
+        ...(traits.length ? { traits } : {}),
+        ...(facts !== undefined ? { fileFacts: facts } : {}),
         ...(a.epicActionUsed === true ? { epicActionSpent: true } : {}),
         ...(typeof a.onStartingSide === 'boolean' ? { onStartingSide: a.onStartingSide } : {}),
         ...(a.defeated === true ? { defeated: true } : {}),

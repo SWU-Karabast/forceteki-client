@@ -593,7 +593,8 @@ const GameCard: React.FC<IGameCardProps> = ({
                     {...getCardPreviewProps({
                         cardUrl: s3CardImageURL({ ...card, setId: updatedCardId }, locale),
                         cardType: card.printedType,
-                        cardId: card.setId? card.setId.set+'_'+card.setId.number : card.id
+                        cardId: card.setId? card.setId.set+'_'+card.setId.number : card.id,
+                        cardFacts: card.fileFacts,
                     })}
                 >
                     <Box sx={styles.unimplementedAlert}></Box>
@@ -696,6 +697,7 @@ const GameCard: React.FC<IGameCardProps> = ({
                             CardStyle.Plain,
                             cardbackPath),
                         cardType: subcard.printedType,
+                        cardFacts: subcard.fileFacts,
                         cardId: subcard.setId? subcard.setId.set+'_'+subcard.setId.number : subcard.id
                     })}
                 >
@@ -733,6 +735,7 @@ const GameCard: React.FC<IGameCardProps> = ({
                                         CardStyle.Plain,
                                         cardbackPath),
                                     cardType: capturedCard.printedType,
+                                    cardFacts: capturedCard.fileFacts,
                                     cardId: capturedCard.setId? capturedCard.setId.set+'_'+capturedCard.setId.number : capturedCard.id
                                 })}
                             >

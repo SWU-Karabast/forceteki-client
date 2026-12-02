@@ -72,7 +72,11 @@ components read. `Replay.context.tsx` owns the playhead and hands that state to 
   (`swupgnZones.ts`), never a list of zone names. Credits and the Force are seat attributes, never
   entities. `power` and `hp` on an attached card are what it gives its host and are shown as a
   modifier (`statModifierOf`), never as a card's own numbers. `keywords`, `traits` and `blank` may
-  be on any card.
+  be on any card: `cardFacts` puts them in one line under the hover preview every card has
+  (`data-card-facts`), and a change to them on a card where it lies is a line of the story. A
+  card carries the keywords that work where it is, so a move is never read as a gain or a loss.
+  `g.plan` and `g.blast` name the seat that took a counter this round (`counterRows`); a board
+  does not say a counter is available, or that a game has counters at all.
 - **Count blocks, never moves into a zone.** Plays, draws, discards and resources paid are counted
   from blocks only. A file with no blocks shows "not recorded", never zero.
 - **Order is `pos`, never record order.** Each row and pile is sorted by the place the file gives

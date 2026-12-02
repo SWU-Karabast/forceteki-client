@@ -201,3 +201,37 @@ describe('buildStory: a real file of the current writer, from its boards', () =>
         expect(textOf(28)).toContain('A lasting effect ends (from Force Lightning): blank');
     });
 });
+
+describe('the token, plan and blast kinds in the story', () => {
+    it('tells a token block in words, in every view of the game', () => {
+        for (const view of ['full', 'p1', 'p2', 'public']) {
+            const o = openVector(`tiny.${view}`);
+            const lines = buildStory(o.file, o.timeline, seatName).flatMap((s) => s.lines.map((l) => l.text));
+            expect(lines.filter((l) => l === 'Player 2 creates Shield with Trust Yourself.'), view).toHaveLength(1);
+            // Never as a kind written out the way an unknown one is.
+            expect(lines.some((l) => /: token\b/.test(l)), view).toBe(false);
+        }
+    });
+
+    it('nests what a plan and a blast block cause under it, as its children', () => {
+        const o = openVector('tiny.full');
+        const last = o.file.records.length - 1;
+        const extra: SwuRecord[] = [
+            { t: 'block', id: 9001, kind: 'plan', p: 1 } as SwuRecord,
+            { t: 'block', id: 9002, kind: 'draw', p: 1, amount: 1, parent: 9001 } as SwuRecord,
+            { t: 'block', id: 9003, kind: 'blast', p: 2 } as SwuRecord,
+            { t: 'block', id: 9004, kind: 'damage', p: 2, targets: ['p1'], amount: 1, parent: 9003 } as SwuRecord,
+        ];
+        const file: SwuPgnFile = { ...o.file, records: [...o.file.records.slice(0, last), ...extra, o.file.records[last]] };
+        const lines = renderedLines(file);
+        const plan = lines.findIndex((l) => l.endsWith('Player 1 takes the plan counter.'));
+        const blast = lines.findIndex((l) => l.endsWith('Player 2 takes the blast counter.'));
+        expect(plan).toBeGreaterThan(-1);
+        expect(blast).toBeGreaterThan(plan);
+        const indent = (l: string): number => l.length - l.trimStart().length;
+        expect(indent(lines[plan + 1])).toBeGreaterThan(indent(lines[plan]));
+        expect(lines[plan + 1]).toMatch(/Player 1 draws/);
+        expect(indent(lines[blast + 1])).toBeGreaterThan(indent(lines[blast]));
+        expect(lines[blast + 1]).toMatch(/damage/);
+    });
+});

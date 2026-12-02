@@ -303,6 +303,36 @@ export function howCounts(timeline: StepTimeline): HowCount[] {
     return [...rows.values()];
 }
 
+/** How many tokens a seat created and how often it took a counter, as the file's blocks record it. */
+export interface MadeCount {
+    seat: Seat;
+    kind: 'token' | 'plan' | 'blast';
+    text: string;
+    count: number;
+}
+
+const MADE: Readonly<Record<MadeCount['kind'], string>> = { token: 'Tokens created', plan: 'The plan counter taken', blast: 'The blast counter taken' };
+
+/**
+ * Tokens created (`token` blocks: the block's `amount`, which its contract requires, SPEC §22.4)
+ * and counters taken (`plan` and `blast` blocks, one each), by the block's seat. Counted from
+ * blocks only: a token that is on a board says nothing of who made it or when, and a Credit or
+ * the Force gained is no token block. Empty for a file with no blocks.
+ */
+export function madeCounts(timeline: StepTimeline): MadeCount[] {
+    const rows = new Map<string, MadeCount>();
+    for (let index = 0; index < timeline.length && timeline.hasBlocks; index++) {
+        for (const b of timeline.blocksOf(index)) {
+            if ((b.kind !== 'token' && b.kind !== 'plan' && b.kind !== 'blast') || (b.p !== 1 && b.p !== 2)) continue;
+            const key = `${b.p}:${b.kind}`;
+            const row = rows.get(key) ?? { seat: b.p, kind: b.kind, text: MADE[b.kind], count: 0 };
+            row.count += b.kind === 'token' ? (num(b.amount) ?? b.targets?.length ?? 1) : 1;
+            rows.set(key, row);
+        }
+    }
+    return [...rows.values()].sort((x, y) => x.seat - y.seat || x.kind.localeCompare(y.kind));
+}
+
 // ---- Round digests -------------------------------------------------------------------------
 
 export interface RoundDigest {

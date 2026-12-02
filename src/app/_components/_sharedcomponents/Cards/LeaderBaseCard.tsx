@@ -417,6 +417,7 @@ const LeaderBaseCard: React.FC<ILeaderBaseCardProps> = ({
                     {...getCardPreviewProps({
                         cardUrl: s3CardImageURL({ ...capturedCard, setId: capturedCard.setId }, locale),
                         cardType:capturedCard.printedType,
+                        cardFacts: capturedCard.fileFacts,
                         cardId: capturedCard.setId ? capturedCard.setId.set + '_' + capturedCard.setId.number : capturedCard.id
                     })}
                 >
@@ -454,6 +455,7 @@ const LeaderBaseCard: React.FC<ILeaderBaseCardProps> = ({
                     {...getCardPreviewProps({
                         cardUrl: s3CardImageURL({ ...upgrade, setId: upgrade.setId }, locale),
                         cardType: upgrade.printedType,
+                        cardFacts: upgrade.fileFacts,
                         cardId: upgrade.setId ? upgrade.setId.set + '_' + upgrade.setId.number : upgrade.id
                     })}
                 >
@@ -527,6 +529,7 @@ const LeaderBaseCard: React.FC<ILeaderBaseCardProps> = ({
                     cardId: card.setId ? `${card.setId.set}_${card.setId.number.toString().padStart(3, '0')}` : card.id,
                     cardSide: card.onStartingSide ? '0' : '1',
                     cardNotDeployed: !isDeployed,
+                    cardFacts: card.fileFacts,
                 })}
             >
                 {!isDeployed && (

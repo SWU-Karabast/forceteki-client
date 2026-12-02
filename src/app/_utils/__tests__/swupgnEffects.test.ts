@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse, type Board } from '@swupgn/format';
 import { redact } from '@swupgn/format/writer';
-import { abilityNames, activeEffectRows, durationWords, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows } from '../swupgnEffects';
+import { abilityNames, activeEffectRows, counterRows, durationWords, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows } from '../swupgnEffects';
 import { changeLines, diffBoards } from '../swupgnChanges';
 import { fileNotes } from '../swupgnFileNotes';
 import { cardNames } from '../swupgnNames';
@@ -220,5 +220,35 @@ describe('abilityNames: a block tied to a limited use and to an effect by its ab
         board.entities['900'] = { owner: 1, to: 'all', a: { kind: 'effect', src: 1, targets: ['p1'], duration: 'round', text: 'The next two cards cost 1 less.', abilityUses: [{ ability: 'x/discount', seat: 1, count: 2, per: 'round', max: 2 }] } };
         const rows = spentAbilityRows(board, ctxOf(o)).map((r) => r.text);
         expect(rows.some((l) => /^An effect of .*: it used 2 of 2 for this round$/.test(l))).toBe(true);
+    });
+});
+
+describe('the plan and blast counters (g.plan, g.blast)', () => {
+    it('lists a counter a seat has taken this round, and none that nobody has', () => {
+        const o = openVector('tiny.full');
+        const board = JSON.parse(JSON.stringify(o.timeline.at(5).board)) as Board;
+        expect(counterRows(board, ctxOf(o))).toEqual([]);
+        board.entities.g.a.plan = 2;
+        expect(counterRows(board, ctxOf(o))).toEqual([{ key: 'g:plan', seat: 2, text: 'The plan counter: taken by Player 2 this round' }]);
+        board.entities.g.a.blast = 1;
+        expect(counterRows(board, ctxOf(o)).map((r) => r.text)).toEqual(['The plan counter: taken by Player 2 this round', 'The blast counter: taken by Player 1 this round']);
+        // Anything that is not a seat is not a counter taken.
+        board.entities.g.a.plan = 'p2';
+        expect(counterRows(board, ctxOf(o)).map((r) => r.key)).toEqual(['g:blast']);
+    });
+
+    it('is on the board from the step a writer sets it until the step it clears it', () => {
+        const o = openVector('tiny.full');
+        const at = (k: number): number => o.file.records.findIndex((r) => r.t === 'step' && r.seq === k);
+        const records = [...o.file.records];
+        // Written back to front so the earlier index stays right.
+        records.splice(at(9), 0, { t: 'set', e: 'g', a: { plan: null } });
+        records.splice(at(5), 0, { t: 'block', id: 9001, kind: 'plan', p: 1 }, { t: 'set', e: 'g', a: { plan: 1 } });
+        const file = { ...o.file, records };
+        const edited: Opened = { file, timeline: new StepTimeline(file) };
+        const taken = (k: number) => counterRows(edited.timeline.at(k).board, ctxOf(edited)).map((r) => r.text);
+        expect(taken(4)).toEqual([]);
+        for (const k of [5, 6, 7, 8]) expect(taken(k), `step ${k}`).toEqual(['The plan counter: taken by Player 1 this round']);
+        expect(taken(9)).toEqual([]);
     });
 });

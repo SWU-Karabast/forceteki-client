@@ -100,6 +100,10 @@ export interface ICardData {
     effectNotes?: string[];
     // Replay-only: on an attached card, what it gives its host as the file states it ("+2/+1").
     statModifier?: string;
+
+    // Replay-only: the card's current keywords and traits and whether it is blank, as the SWU-PGN
+    // file states them, in one line. Shown under the hover preview of any card, in any zone.
+    fileFacts?: string;
 }
 
 export interface IServerCardData {

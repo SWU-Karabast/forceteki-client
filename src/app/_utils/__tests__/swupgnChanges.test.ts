@@ -247,3 +247,66 @@ describe('the numbers of an attached card are what it gives its host (SPEC §22.
         expect(change).not.toHaveProperty('gives');
     });
 });
+
+describe('keywords, traits and blank that change on a card where it lies', () => {
+    const real = openCurrent('full');
+    type Step = ReturnType<Opened['timeline']['at']>;
+    const copy = (s: Step): Step => JSON.parse(JSON.stringify(s)) as Step;
+    const words = (prev: Step, next: Step, o: Opened): string[] => changeLines(diffBoards(prev, next), prev, next, { names: cardNames(o.file), seatName }).map((l) => l.text);
+
+    it('says a card is blank and that it is no longer, in a real game', () => {
+        // Force Lightning blanks Guardian of the Whills (30) for the phase.
+        expect(changesAt(real, 27)).toContainEqual({ kind: 'blank', key: '30', now: true });
+        expect(linesAt(real, 27)).toContain('Guardian of the Whills is blank: it has no abilities');
+        expect(linesAt(real, 28)).toContain('Guardian of the Whills is no longer blank');
+    });
+
+    it('says a keyword a unit gains and loses, in the vectors', () => {
+        const a = openVector('attachments.full');
+        expect(changesAt(a, 15)).toContainEqual({ kind: 'words', key: expect.any(String), attr: 'keywords', gained: ['grit'], lost: [] });
+        expect(linesAt(a, 15)).toContain('Republic Y-Wing gains grit');
+        expect(linesAt(a, 17)).toContain('Republic Y-Wing loses grit');
+    });
+
+    it('says the same of a card that is not a unit: a base, an upgrade, a card in a hand', () => {
+        const prev = copy(real.timeline.at(78));
+        const e = prev.board.entities;
+        const base = Object.keys(e).find((k) => e[k].a.kind === 'base' && e[k].owner === 1) as string;
+        const hand = Object.keys(e).find((k) => e[k].zone === 'hand' && typeof e[k].card === 'string') as string;
+        const next = copy(prev);
+        next.board.entities[base].a.blank = true;
+        next.board.entities['47'].a.traits = ['item', 'lightsaber', 'relic', 'weapon'];
+        next.board.entities['47'].a.keywords = ['restore 2'];
+        next.board.entities[hand].a.keywords = ['plot'];
+        prev.board.entities[hand].a.keywords = ['piloting'];
+        expect(diffBoards(prev, next)).toEqual(expect.arrayContaining([
+            { kind: 'blank', key: base, now: true },
+            { kind: 'words', key: '47', attr: 'traits', gained: ['relic'], lost: [] },
+            { kind: 'words', key: '47', attr: 'keywords', gained: ['restore 2'], lost: [] },
+            { kind: 'words', key: hand, attr: 'keywords', gained: ['plot'], lost: ['piloting'] },
+        ]));
+        const said = words(prev, next, real);
+        expect(said).toContain('Player 1\'s base is blank: it has no abilities');
+        expect(said).toContain('Jedi Lightsaber gains the trait relic');
+        expect(said).toContain('Jedi Lightsaber gains restore 2');
+        expect(said.some((l) => l.endsWith(' gains plot, loses piloting'))).toBe(true);
+    });
+
+    it('says nothing when a card moves, since a card carries the keywords that work where it is', () => {
+        // In the real game a unit gets its traits as it enters an arena and loses them in the discard pile.
+        for (let k = 1; k < real.timeline.length; k++) {
+            const moved = new Set(changesAt(real, k).filter((c) => c.kind === 'move' || c.kind === 'enter').map((c) => ('key' in c ? c.key : '')));
+            for (const c of changesAt(real, k)) if (c.kind === 'words' || c.kind === 'blank') expect(moved.has(c.key), `step ${k}`).toBe(false);
+        }
+        expect(real.timeline.steps.some((_, k) => k > 0 && changesAt(real, k).some((c) => c.kind === 'words' && c.attr === 'traits'))).toBe(false);
+    });
+
+    it('says nothing of a card the file has only now named', () => {
+        const prev = copy(real.timeline.at(78));
+        const hand = Object.keys(prev.board.entities).find((k) => prev.board.entities[k].zone === 'hand' && typeof prev.board.entities[k].card === 'string') as string;
+        const next = copy(prev);
+        next.board.entities[hand].a.keywords = ['plot'];
+        delete prev.board.entities[hand].card;
+        expect(diffBoards(prev, next).some((c) => c.kind === 'words')).toBe(false);
+    });
+});

@@ -56,6 +56,8 @@ export type CardPreviewData = {
     cardSide?: '0' | '1';
     // tell if a leader hasn't been deployed
     cardNotDeployed?: boolean;
+    // Replay only: a line of text shown under the preview (the card's keywords, traits and blank as the file states them).
+    cardFacts?: string;
 }
 
 /**
@@ -70,6 +72,7 @@ export const usePreviewCardPopover = (disabled: boolean, popoverConfig: PopoverC
     const open = Boolean(anchorElement);
     const isPreviewingLeaderCard = anchorElement?.getAttribute('data-card-type') === 'leader';
     const isLeaderNotDeployed = !!anchorElement?.getAttribute('data-card-not-deployed');
+    const cardFacts = anchorElement?.getAttribute('data-card-facts') || undefined;
 
     const {
         aspectRatio,
@@ -113,6 +116,21 @@ export const usePreviewCardPopover = (disabled: boolean, popoverConfig: PopoverC
             '&:hover': {
                 backgroundColor: 'rgba(3, 12, 19, 0.9)',
             },
+        },
+        cardFacts: {
+            display: 'block',
+            boxSizing: 'border-box',
+            width,
+            mt: '0.25rem',
+            px: '0.5rem',
+            py: '0.3rem',
+            borderRadius: '.38em',
+            color: 'white',
+            fontSize: '0.8rem',
+            lineHeight: 1.3,
+            backgroundColor: 'rgba(3, 12, 19, 0.92)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            overflowWrap: 'anywhere',
         },
         ctrlText: {
             bottom: '0px',
@@ -168,7 +186,7 @@ export const usePreviewCardPopover = (disabled: boolean, popoverConfig: PopoverC
         setAnchorElement(null);
         setPreviewImage(null);
     };
-    const getCardPreviewProps = ({ cardUrl, cardType, cardId, cardSide, cardNotDeployed }: CardPreviewData) => ({
+    const getCardPreviewProps = ({ cardUrl, cardType, cardId, cardSide, cardNotDeployed, cardFacts: facts }: CardPreviewData) => ({
         onMouseEnter: handlePreviewOpen,
         onMouseLeave: handlePreviewClose,
         'data-card-url': cardUrl,
@@ -176,6 +194,7 @@ export const usePreviewCardPopover = (disabled: boolean, popoverConfig: PopoverC
         'data-card-id': cardId,
         ...(cardNotDeployed ? { 'data-card-not-deployed': 'false' } : {}),
         ...(cardSide ? { 'data-card-side': cardSide } : {}),
+        ...(facts ? { 'data-card-facts': facts } : {}),
         ...longPressHandlers
     });
     const popover = disabled ? null : (
@@ -205,6 +224,7 @@ export const usePreviewCardPopover = (disabled: boolean, popoverConfig: PopoverC
                     </IconButton>
                 )}
             </Box>
+            {cardFacts && <Typography component="span" sx={styles.cardFacts}>{cardFacts}</Typography>}
             {isPreviewingLeaderCard && !isTouchDevice && !isFlipped && (
                 <Typography variant={'body1'} sx={styles.ctrlText}
                 >CTRL: View Flipside</Typography>

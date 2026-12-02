@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parse, type Entity, type SwuPgnFile, type SwuRecord } from '@swupgn/format';
-import { adaptBoard, byPlace, isHeldUpgrade, parseSetId, statModifierOf, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
+import { adaptBoard, byPlace, cardFacts, cardWords, isHeldUpgrade, parseSetId, statModifierOf, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
 import { cardNames, entityName, UNKNOWN_CARD } from '../swupgnNames';
 import { StepTimeline } from '../swupgnTimeline';
 import { openCurrent } from './files';
@@ -475,5 +475,68 @@ describe('what is never an entity, and what any card may carry', () => {
         const s = adaptBoard({ board, revealed: {} }, file, IDS);
         const card = (P1(s).cardPiles.hand as AdaptedCard[]).find((c) => c.uuid === hand);
         expect(card).toMatchObject({ keywords: ['piloting'], isBlanked: true });
+    });
+});
+
+describe('keywords, traits and blank on a card that is not a unit (SPEC §22.1)', () => {
+    const file = parse(vectorText('attachments.full.swupgn'));
+    const timeline = new StepTimeline(file);
+    // Step 12 holds one of each kind of card that is not a unit in an arena. Each is given all three.
+    const last = timeline.at(12);
+    const board = JSON.parse(JSON.stringify(last.board)) as typeof last.board;
+    const find = (pred: (e: Entity) => boolean): string => Object.keys(board.entities).find((k) => pred(board.entities[k])) as string;
+    const keys = {
+        base: find((e) => e.a.kind === 'base'),
+        upgrade: find((e) => e.rel === 'attached' && e.a.kind !== 'token'),
+        captured: find((e) => e.rel === 'captured'),
+        resource: find((e) => e.zone === 'resource' && typeof e.card === 'string'),
+        discard: find((e) => e.zone === 'discard'),
+        hand: find((e) => e.zone === 'hand' && typeof e.card === 'string'),
+    };
+    for (const k of Object.values(keys)) {
+        board.entities[k].a.keywords = ['smuggle'];
+        board.entities[k].a.traits = ['bounty hunter', 'underworld'];
+        board.entities[k].a.blank = true;
+    }
+    const s = adaptBoard({ board, revealed: {} }, file, IDS);
+    const everyCard = [P1(s), P2(s)].flatMap((p) => [...Object.values(p.cardPiles as Record<string, AdaptedCard[]>).flat(), ...p.leaders, p.base, ...((p.base.upgrades ?? []) as AdaptedCard[])]);
+    const LINE = 'Keywords: smuggle · Traits: bounty hunter, underworld · Blank: it has no abilities';
+
+    it('finds one of each in the vector: a base, an upgrade, a captured card, a resource, a discarded card, a card in a hand', () => {
+        for (const [what, k] of Object.entries(keys)) expect(k, what).toBeDefined();
+        expect(new Set(Object.values(keys)).size).toBe(6);
+    });
+
+    it('carries all three for each of them, wherever the card lies', () => {
+        for (const [what, k] of Object.entries(keys)) {
+            const card = everyCard.find((c) => c.uuid === k);
+            expect(card, what).toMatchObject({ keywords: ['smuggle'], traits: ['bounty hunter', 'underworld'], isBlanked: true, fileFacts: LINE });
+        }
+    });
+
+    it('says in one line what the file states, and nothing for a card the file says none of it about', () => {
+        expect(cardFacts({ a: { keywords: ['piloting'] } })).toBe('Keywords: piloting');
+        expect(cardFacts({ a: { traits: ['item', 'lightsaber', 'weapon'] } })).toBe('Traits: item, lightsaber, weapon');
+        expect(cardFacts({ a: { blank: true } })).toBe('Blank: it has no abilities');
+        expect(cardFacts({ a: { blank: false, keywords: [], traits: [] } })).toBeUndefined();
+        expect(cardFacts({ a: {} })).toBeUndefined();
+        // A face-down card of the vector has none.
+        const hidden = everyCard.find((c) => c.setId === undefined && c.id === undefined && c.zone === 'resources');
+        if (hidden) expect(hidden).not.toHaveProperty('fileFacts');
+    });
+
+    it('makes the file\'s words safe to show, and takes no more than a card could have', () => {
+        expect(cardWords({ a: { traits: ['a\u202Eb', 3, '', 'ok'] as unknown as string[] } }, 'traits')).toEqual(['ab', 'ok']);
+        expect(cardWords({ a: { keywords: Array.from({ length: 50 }, (_, i) => `k${i}`) } }, 'keywords')).toHaveLength(20);
+        expect(cardWords(undefined, 'keywords')).toEqual([]);
+        expect(cardWords({ a: { keywords: 'sentinel' } }, 'keywords')).toEqual([]);
+    });
+
+    it('carries a real game\'s traits on its upgrades, its tokens and a leader in play', () => {
+        const real = openCurrent('full');
+        const st = adaptBoard(real.timeline.at(78), real.file, IDS);
+        const cards = [P1(st), P2(st)].flatMap((p) => [...p.cardPiles.groundArena, ...p.cardPiles.spaceArena] as AdaptedCard[]);
+        expect(cards.find((c) => c.name === 'Jedi Lightsaber')).toMatchObject({ traits: ['item', 'lightsaber', 'weapon'], fileFacts: 'Traits: item, lightsaber, weapon' });
+        expect(cards.find((c) => c.name === 'Shield')).toMatchObject({ fileFacts: 'Traits: armor' });
     });
 });

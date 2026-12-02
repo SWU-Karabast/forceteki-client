@@ -4,7 +4,7 @@ import { Box, Typography } from '@mui/material';
 import type { Seat } from '@swupgn/format';
 import { SEAT_TO_ID, useReplay } from '@/app/_contexts/Replay.context';
 import { displayText } from '@/app/_utils/displayText';
-import { howCounts, resourcingReport, type RoundResourcing } from '@/app/_utils/replayInsights';
+import { howCounts, madeCounts, resourcingReport, type RoundResourcing } from '@/app/_utils/replayInsights';
 import SeekRow from './SeekRow';
 import type { IPlayerColumnProps } from './ReplayTypes';
 
@@ -59,6 +59,7 @@ const ResourcingReport: React.FC = () => {
     const { timeline, header, seekTo } = useReplay();
     const report = useMemo(() => resourcingReport(timeline), [timeline]);
     const ways = useMemo(() => howCounts(timeline), [timeline]);
+    const made = useMemo(() => madeCounts(timeline), [timeline]);
     const rowsOf = (seat: Seat) => report.byRound.filter((r) => r.seat === seat).sort((a, b) => a.round - b.round);
     const nameOf = (seat: Seat) => displayText(seat === 1 ? header.P1 : header.P2) || SEAT_TO_ID[seat];
 
@@ -74,6 +75,16 @@ const ResourcingReport: React.FC = () => {
                 <PlayerColumn seat={1} name={nameOf(1)} rows={rowsOf(1)} hasCounts={report.hasCounts} onSeek={seekTo} />
                 <PlayerColumn seat={2} name={nameOf(2)} rows={rowsOf(2)} hasCounts={report.hasCounts} onSeek={seekTo} />
             </Box>
+            {made.length > 0 && (
+                <Box sx={styles.ways}>
+                    <Typography variant="caption" sx={styles.waysHeading}>Tokens and counters, as the file records them</Typography>
+                    {made.map((m) => (
+                        <Typography key={`${m.seat}-${m.kind}`} variant="caption" sx={styles.way}>
+                            {nameOf(m.seat)}: {m.text} ×{m.count}
+                        </Typography>
+                    ))}
+                </Box>
+            )}
             {ways.length > 0 && (
                 <Box sx={styles.ways}>
                     <Typography variant="caption" sx={styles.waysHeading}>The way it happened, as the file records it</Typography>

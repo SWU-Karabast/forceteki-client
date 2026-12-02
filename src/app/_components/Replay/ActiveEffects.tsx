@@ -6,18 +6,20 @@ import { displayText } from '@/app/_utils/displayText';
 import { useReplay } from '@/app/_contexts/Replay.context';
 
 /**
- * What is in force on the board at this step: lasting effects and spent limited abilities.
+ * What is in force on the board at this step: lasting effects, spent limited abilities, and a
+ * plan or blast counter a seat has taken this round (a two-seat Twin Suns game).
  *
  * Both are read off the board's own entities (SPEC §7.3, §22.1). A writer records every lasting
  * effect while it lasts ([W-31]), so a board with none has none in force, and the box says so.
  * A view of one seat holds only the effects whose source that seat knew.
  */
 const ActiveEffects: React.FC = () => {
-    const { activeEffects, spentAbilities } = useReplay();
+    const { activeEffects, spentAbilities, countersTaken } = useReplay();
     const [open, setOpen] = useState(true);
     const effects = activeEffects;
     const spent = spentAbilities;
-    if (effects.length + spent.length === 0) {
+    const counters = countersTaken;
+    if (effects.length + spent.length + counters.length === 0) {
         return (
             <Box sx={styles.root}>
                 <Typography variant="caption" sx={styles.none}>No active effects</Typography>
@@ -33,6 +35,7 @@ const ActiveEffects: React.FC = () => {
                     {effects.length > 0 ? `${effects.length} active effect${effects.length === 1 ? '' : 's'}` : 'No active effects'}
                     {spent.length > 0 && ' · '}
                     {spent.length > 0 && `${spent.length} spent abilit${spent.length === 1 ? 'y' : 'ies'}`}
+                    {counters.length > 0 && ` · ${counters.length} counter${counters.length === 1 ? '' : 's'} taken`}
                 </Typography>
                 <ExpandMore sx={styles.expandIcon(open)} />
             </Box>
@@ -40,6 +43,9 @@ const ActiveEffects: React.FC = () => {
                 <Box component="ul" sx={styles.list}>
                     {effects.map((fx) => (
                         <Typography key={fx.key} component="li" variant="caption" sx={styles.row}>{displayText(fx.text)}</Typography>
+                    ))}
+                    {counters.map((c) => (
+                        <Typography key={c.key} component="li" variant="caption" sx={styles.row}>{displayText(c.text)}</Typography>
                     ))}
                     {spent.map((u) => (
                         <Typography key={u.key} component="li" variant="caption" sx={styles.spentRow}>
