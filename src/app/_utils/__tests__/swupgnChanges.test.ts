@@ -3,7 +3,7 @@ import type { SwuRecord } from '@swupgn/format';
 import { changedKeys, changeLines, diffBoards, type BoardChange } from '../swupgnChanges';
 import { cardNames } from '../swupgnNames';
 import { StepTimeline } from '../swupgnTimeline';
-import { openReal, openVector, seatName, withoutBlocks, type Opened } from './files';
+import { openCurrent, openReal, openVector, seatName, withoutBlocks, type Opened } from './files';
 
 const changesAt = (o: Opened, k: number): BoardChange[] => diffBoards(k > 0 ? o.timeline.at(k - 1) : undefined, o.timeline.at(k));
 const linesAt = (o: Opened, k: number): string[] =>
@@ -141,5 +141,109 @@ describe('changeLines', () => {
             'Strafing Gunship is exhausted',
         ]);
         expect(linesAt(real, real.timeline.length - 1)).toContain('The game ends: Player 1 wins');
+    });
+});
+
+describe('what the board itself now states: the last pass, the attack being resolved, the counters', () => {
+    const real = openCurrent('full');
+    type Step = ReturnType<Opened['timeline']['at']>;
+    const copy = (s: Step): Step => JSON.parse(JSON.stringify(s)) as Step;
+    const words = (prev: Step, next: Step, o: Opened): string[] => changeLines(diffBoards(prev, next), prev, next, { names: cardNames(o.file), seatName }).map((l) => l.text);
+
+    it('reads a pass off g.lastPass, once, at the step it is set', () => {
+        expect(changesAt(real, 6)).toContainEqual({ kind: 'pass', seat: 2 });
+        expect(linesAt(real, 6)).toContain('Player 2 passes');
+        // The next step, where the other seat has acted and the pass is no longer the last action, says nothing of it.
+        expect(real.timeline.at(7).board.entities.g.a.lastPass).toBeUndefined();
+        expect(changesAt(real, 7).some((c) => c.kind === 'pass')).toBe(false);
+        // Every pass the boards show is told, and none is told twice.
+        let passes = 0;
+        for (let k = 1; k < real.timeline.length; k++) {
+            const now = real.timeline.at(k).board.entities.g.a.lastPass;
+            const was = real.timeline.at(k - 1).board.entities.g.a.lastPass;
+            const told = changesAt(real, k).filter((c) => c.kind === 'pass');
+            expect(told, `step ${k}`).toHaveLength((now === 1 || now === 2) && now !== was ? 1 : 0);
+            passes += told.length;
+        }
+        expect(passes).toBeGreaterThan(10);
+    });
+
+    it('reads an attack off g.attacker and g.defender, at the step the board first shows it', () => {
+        expect(changesAt(real, 103)).toContainEqual({ kind: 'attack', atk: '4', def: '2' });
+        expect(linesAt(real, 103)).toContain('Darth Vader, Dark Lord of the Sith is attacking Luke Skywalker, Faithful Friend');
+        expect(linesAt(real, 88)).toContain('Luke Skywalker, Faithful Friend is attacking Player 2\'s base');
+        for (let k = 1; k < real.timeline.length; k++) {
+            const g = real.timeline.at(k).board.entities.g.a;
+            const was = real.timeline.at(k - 1).board.entities.g.a;
+            const fresh = g.attacker !== undefined && (g.attacker !== was.attacker || g.defender !== was.defender);
+            expect(changesAt(real, k).filter((c) => c.kind === 'attack'), `step ${k}`).toHaveLength(fresh ? 1 : 0);
+        }
+    });
+
+    it('says an attack with no defender on the board, and a new target for the same attacker', () => {
+        const prev = copy(real.timeline.at(103));
+        const next = copy(prev);
+        next.board.entities.g.a.defender = 49;
+        expect(diffBoards(prev, next)).toContainEqual({ kind: 'attack', atk: '4', def: '49' });
+        const bare = copy(real.timeline.at(102));
+        const lone = copy(bare);
+        lone.board.entities.g.a.attacker = 4;
+        expect(words(bare, lone, real)).toContain('Darth Vader, Dark Lord of the Sith is attacking');
+    });
+
+    it('says which seat takes the plan or the blast counter (two-seat Twin Suns)', () => {
+        const prev = copy(real.timeline.at(10));
+        const next = copy(prev);
+        next.board.entities.g.a.plan = 1;
+        next.board.entities.g.a.blast = 2;
+        expect(diffBoards(prev, next)).toEqual(expect.arrayContaining([{ kind: 'counter', counter: 'plan', seat: 1 }, { kind: 'counter', counter: 'blast', seat: 2 }]));
+        expect(words(prev, next, real)).toEqual(expect.arrayContaining(['Player 1 takes the plan counter', 'Player 2 takes the blast counter']));
+        // Held, not taken again: no change.
+        expect(diffBoards(next, copy(next))).toEqual([]);
+    });
+
+    it('still claims no cause on a real game of the current writer', () => {
+        for (const view of ['full', 'p1', 'p2', 'public'] as const) {
+            const o = openCurrent(view);
+            for (let k = 1; k < o.timeline.length; k++) {
+                for (const text of linesAt(o, k)) {
+                    expect(text.length).toBeGreaterThan(0);
+                    expect(text.replace(/discard pile/g, '')).not.toMatch(/\b(plays?|played|attacks?|attacked|draws?|drew|discards?|discarded|defeats?|triggers?|uses?)\b/i);
+                }
+            }
+        }
+    });
+});
+
+describe('the numbers of an attached card are what it gives its host (SPEC §22.1)', () => {
+    const real = openCurrent('full');
+    type Step = ReturnType<Opened['timeline']['at']>;
+    const copy = (s: Step): Step => JSON.parse(JSON.stringify(s)) as Step;
+
+    it('words a change to them as a modifier, with its sign', () => {
+        // Step 78: Jedi Lightsaber (47) is attached and gives +3/+3.
+        const prev = copy(real.timeline.at(78));
+        expect(prev.board.entities['47']).toMatchObject({ rel: 'attached', a: { power: 3, hp: 3 } });
+        const next = copy(prev);
+        next.board.entities['47'].a.power = 4;
+        next.board.entities['47'].a.hp = 0;
+        const changes = diffBoards(prev, next);
+        expect(changes).toEqual([{ kind: 'stats', key: '47', power: [3, 4], hp: [3, 0], gives: true }]);
+        expect(changeLines(changes, prev, next, { names: cardNames(real.file), seatName }).map((l) => l.text)).toEqual(['Jedi Lightsaber now gives: power +3 → +4, HP +3 → +0']);
+    });
+
+    it('does not compare a card\'s own numbers with what it gives once attached', () => {
+        // Vader's Lightsaber (46) is attached at step 77 or before: the step it is attached says where it went, not a change of stats.
+        const at = real.timeline.steps.findIndex((_, k) => k > 0 && real.timeline.at(k).board.entities['46']?.rel === 'attached' && real.timeline.at(k - 1).board.entities['46']?.rel !== 'attached');
+        expect(at).toBeGreaterThan(0);
+        expect(changesAt(real, at).some((c) => c.kind === 'stats' && c.key === '46')).toBe(false);
+        // A unit's own numbers are still plain totals.
+        const prev = copy(real.timeline.at(78));
+        const next = copy(prev);
+        const unit = Object.keys(prev.board.entities).find((k) => prev.board.entities[k].zone === 'ground' && prev.board.entities[k].parent === undefined && typeof prev.board.entities[k].a.power === 'number') as string;
+        next.board.entities[unit].a.power = (prev.board.entities[unit].a.power as number) + 1;
+        const [change] = diffBoards(prev, next);
+        expect(change).toMatchObject({ kind: 'stats', key: unit });
+        expect(change).not.toHaveProperty('gives');
     });
 });

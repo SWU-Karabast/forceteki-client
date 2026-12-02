@@ -16,14 +16,14 @@ describe('sceneOf: the clip\'s scoreboard, read off a board', () => {
         expect(one.resourcesReady + one.resourcesExhausted).toBe(row);
         expect(row).toBeGreaterThan(0);
         expect(typeof one.hand).toBe('number');
-        expect(one.inPlay).toBeGreaterThan(0);
+        expect(one.inArenas).toBeGreaterThan(0);
         expect(one.initiative !== two.initiative).toBe(true);
     });
 
     it('counts units, not what is attached to them', () => {
         const a = openVector('attachments.full');
         // Step 5: one unit with one upgrade on it.
-        expect(sceneOf(a.timeline.at(5).board, a.file, a.timeline.steps[5]).seats[0].inPlay).toBe(1);
+        expect(sceneOf(a.timeline.at(5).board, a.file, a.timeline.steps[5]).seats[0].inArenas).toBe(1);
     });
 
     it('shows the other seat\'s hand as its count in a perspective file, and says Setup before round 1', () => {

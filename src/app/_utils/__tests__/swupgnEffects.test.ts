@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { activeEffectRows, durationWords, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows } from '../swupgnEffects';
+import { parse, type Board } from '@swupgn/format';
+import { redact } from '@swupgn/format/writer';
+import { abilityNames, activeEffectRows, durationWords, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows } from '../swupgnEffects';
+import { changeLines, diffBoards } from '../swupgnChanges';
 import { fileNotes } from '../swupgnFileNotes';
 import { cardNames } from '../swupgnNames';
 import { StepTimeline } from '../swupgnTimeline';
-import { openReal, openVector, seatName, type Opened } from './files';
+import { editedVectorText, openCurrent, openReal, openText, openVector, seatName, type Opened } from './files';
 
 const ctxOf = (o: Opened) => ({ names: cardNames(o.file), seatName });
 const IDS = { 1: 'Player 1', 2: 'Player 2' } as const;
@@ -121,5 +124,101 @@ describe('fileNotes', () => {
         expect(notes.filter((n) => n.severity === 'warning')).toHaveLength(4);
         const unknown = fileNotes({ ...o.file, header: { ...o.file.header, Engine: 'forceteki@unknown' } }, o.timeline, []);
         expect(unknown[0].text).toMatch(/could not name its own build/);
+    });
+});
+
+describe('what each effect does (text is required, [W-31])', () => {
+    it('shows the words Karabast\'s writer gives each effect of a real game, in the list and in the tray', () => {
+        const o = openCurrent('full');
+        const rowsAt = (k: number) => activeEffectRows(o.timeline.at(k).board, ctxOf(o)).map((r) => r.text);
+        expect(rowsAt(27)).toEqual(['Force Lightning: blank — on Guardian of the Whills, for this phase']);
+        expect(rowsAt(33)).toEqual(['SpecForce Soldier: lose keyword — on Guardian of the Whills, for this phase']);
+        expect(rowsAt(48)).toEqual(['Regional Governor: ability restrictions — on Player 1, while its source is in play']);
+        expect(ongoingEffectSummaries(o.timeline.at(48).board, IDS, ctxOf(o))[0].source).toMatchObject({ sourceTitle: 'Regional Governor', effectDescription: 'ability restrictions' });
+        // Every effect entity of the game says what it does.
+        for (let k = 0; k < o.timeline.length; k++) {
+            for (const e of Object.values(o.timeline.at(k).board.entities)) if (e.a.kind === 'effect') expect(typeof e.a.text === 'string' && e.a.text.length > 0, `step ${k}`).toBe(true);
+        }
+    });
+});
+
+describe('an effect that a seat\'s file shows later than it began (a reveal with no card, [W-31])', () => {
+    // effects-and-uses: Ahsoka Tano's effect (entity 17) is public from the start. Here it is
+    // made known to Player 1 only, and revealed to all a step later, as when its source is hidden.
+    const text = editedVectorText('effects-and-uses.full', [
+        ['{"t":"create","e":17,"owner":1,"to":"all","a":{"kind":"effect","src":2,"targets":[7],"duration":"phase","ability":"ahsoka-tano/action","text":"Sentinel for this phase."}}',
+            '{"t":"create","e":17,"owner":1,"to":[1],"a":{"kind":"effect","src":2,"targets":[7],"duration":"phase","ability":"ahsoka-tano/action","text":"Sentinel for this phase."}}'],
+        ['{"t":"block","id":16,"kind":"ability","p":1,"src":1}', '{"t":"reveal","e":17,"to":"all"}\n{"t":"block","id":16,"kind":"ability","p":1,"src":1}'],
+    ]);
+    const full = openText(text);
+    const made = full.file.records.findIndex((r) => r.t === 'create' && r.e === 17);
+    const shown = full.file.records.findIndex((r) => r.t === 'reveal' && r.e === 17 && r.card === undefined);
+    const stepOf = (o: Opened, record: number): number => o.timeline.steps.findIndex((s) => s.first <= record && record <= s.last);
+    const effectsAt = (o: Opened, k: number) => activeEffectRows(o.timeline.at(k).board, ctxOf(o)).map((r) => r.text);
+
+    it('applies in a full file: the effect is on the board from the step it began, and its audience widens', () => {
+        const began = stepOf(full, made);
+        const widened = stepOf(full, shown);
+        expect(widened).toBeGreaterThan(began);
+        expect(effectsAt(full, began).some((t) => t.includes('Sentinel for this phase.'))).toBe(true);
+        const key = Object.keys(full.timeline.at(began).board.entities).find((k) => full.timeline.at(began).board.entities[k].a.text === 'Sentinel for this phase.') as string;
+        expect(full.timeline.at(began).board.entities[key].to).toEqual([1]);
+        expect(full.timeline.at(widened).board.entities[key].to).toBe('all');
+    });
+
+    it('is on Player 2\'s board only from the step it is revealed, and the story says it appears, not that it begins', () => {
+        const file = redact(parse(text), 2);
+        const o: Opened = { file, timeline: new StepTimeline(file) };
+        const began = stepOf(full, made);
+        const widened = stepOf(full, shown);
+        // Every view of a game has the same steps ([R-10]).
+        expect(o.timeline.length).toBe(full.timeline.length);
+        expect(effectsAt(o, began).some((t) => t.includes('Sentinel'))).toBe(false);
+        expect(effectsAt(o, widened).some((t) => t.includes('Sentinel for this phase.'))).toBe(true);
+        const lines = changeLines(diffBoards(o.timeline.at(widened - 1), o.timeline.at(widened)), o.timeline.at(widened - 1), o.timeline.at(widened), ctxOf(o)).map((l) => l.text);
+        expect(lines.some((l) => /^A lasting effect appears \(from Ahsoka Tano.*\): Sentinel for this phase\.$/.test(l))).toBe(true);
+        expect(lines.join(' ')).not.toContain('begins');
+    });
+});
+
+describe('abilityNames: a block tied to a limited use and to an effect by its ability id', () => {
+    const text = editedVectorText('effects-and-uses.full', [
+        ['{"t":"block","id":9,"kind":"ability","p":1,"src":1}', '{"t":"block","id":9,"kind":"ability","p":1,"src":1,"ability":"mystic-monastery/action","text":"Epic Action"}'],
+        ['{"t":"block","id":14,"kind":"ability","p":1,"src":2,"targets":[7]}', '{"t":"block","id":14,"kind":"ability","p":1,"src":2,"targets":[7],"ability":"ahsoka-tano/action","text":"Action"}'],
+    ]);
+    const o = openText(text);
+    const ctx = { ...ctxOf(o), abilityName: abilityNames(o.timeline) };
+
+    it('finds the name a block gives an ability, by the id and the source card together', () => {
+        const name = abilityNames(o.timeline);
+        expect(name(1, 'mystic-monastery/action')).toBe('Epic Action');
+        expect(name(2, 'ahsoka-tano/action')).toBe('Action');
+        // The same id on another card, another id on the same card, no id: no name.
+        expect(name(2, 'mystic-monastery/action')).toBeUndefined();
+        expect(name(1, 'sneak-attack/delayed')).toBeUndefined();
+        expect(name(1, undefined)).toBeUndefined();
+        expect(abilityNames(openVector('effects-and-uses.full').timeline)(1, 'mystic-monastery/action')).toBeUndefined();
+    });
+
+    it('calls an effect and a used-up ability by that name, and never shows the id', () => {
+        const all = new Set<string>();
+        for (let k = 0; k < o.timeline.length; k++) for (const r of activeEffectRows(o.timeline.at(k).board, ctx)) all.add(r.text);
+        // The vector's Mystic Monastery is used 2 of 3 and never used up. Here it is, on its last board.
+        const board = JSON.parse(JSON.stringify(o.timeline.at(o.timeline.length - 1).board)) as Board;
+        board.entities['1'].a.abilityUses = [{ ability: 'mystic-monastery/action', seat: 1, count: 3, per: 'game', max: 3 }];
+        for (const r of spentAbilityRows(board, ctx)) all.add(r.text);
+        const lines = [...all];
+        expect(lines.some((l) => /^Ahsoka Tano.* \(Action\): Sentinel for this phase\./.test(l))).toBe(true);
+        expect(lines.some((l) => /: Epic Action used 3 of 3 for this game$/.test(l))).toBe(true);
+        expect(lines.join('\n')).not.toMatch(/mystic-monastery|ahsoka-tano\//);
+        // Without a block that names it, the wording is what it was.
+        expect(spentAbilityRows(board, ctxOf(o)).some((r) => /: ability used 3 of 3 for this game$/.test(r.text))).toBe(true);
+    });
+
+    it('words the uses of a limited effect as its source\'s', () => {
+        const board = JSON.parse(JSON.stringify(o.timeline.at(o.timeline.length - 1).board)) as Board;
+        board.entities['900'] = { owner: 1, to: 'all', a: { kind: 'effect', src: 1, targets: ['p1'], duration: 'round', text: 'The next two cards cost 1 less.', abilityUses: [{ ability: 'x/discount', seat: 1, count: 2, per: 'round', max: 2 }] } };
+        const rows = spentAbilityRows(board, ctxOf(o)).map((r) => r.text);
+        expect(rows.some((l) => /^An effect of .*: it used 2 of 2 for this round$/.test(l))).toBe(true);
     });
 });

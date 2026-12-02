@@ -3,6 +3,7 @@ import type { IOngoingEffectSummary } from '@/app/_components/_sharedcomponents/
 import { displayText, shorten } from './displayText';
 import { parseSetId, seatOf } from './swupgnBoardAdapter';
 import { entityName, type CardNames } from './swupgnNames';
+import type { StepTimeline } from './swupgnTimeline';
 
 /**
  * The lasting effects and spent limited abilities on a board.
@@ -14,8 +15,11 @@ import { entityName, type CardNames } from './swupgnNames';
  * perspective or public file that is "none this view can see": an effect whose source the
  * file's viewer never knew is not in that viewer's file (§10.4).
  *
- * `text`, `untilText` and `ability` are free text off the file: shown made safe, never
- * interpreted, and `ability` (an opaque id, "for display, never for branching") not at all.
+ * `text` and `untilText` are free text off the file: shown made safe, never interpreted.
+ * `ability` is the writer's opaque id for an ability, and is never shown or branched on. It is
+ * used for one thing: an `ability` or `trigger` block carries the same id and the ability's
+ * name (its `text`), so a limited use or an effect that carries the id can be called by that
+ * name (SPEC §13.1). `abilityNames` makes that tie, by equality of the id and of the source card.
  */
 export interface EffectRow { key: string; text: string; seat: Seat | undefined }
 export interface SpentAbilityRow { key: string; seat: Seat | undefined; text: string }
@@ -35,7 +39,36 @@ export function durationWords(duration: unknown, untilText: unknown): string {
     return Object.prototype.hasOwnProperty.call(DURATION_WORDS, duration) ? DURATION_WORDS[duration] : shorten(displayText(duration));
 }
 
-interface Ctx { names: CardNames; seatName: (seat: Seat) => string }
+interface Ctx {
+    names: CardNames;
+    seatName: (seat: Seat) => string;
+
+    /** The name a block of this file gives the ability with this id on this source card, when one does. */
+    abilityName?: (src: unknown, ability: unknown) => string | undefined;
+}
+
+const namesCache = new WeakMap<StepTimeline, (src: unknown, ability: unknown) => string | undefined>();
+
+/**
+ * The ability names a file's blocks give: for each `ability` or `trigger` block that carries
+ * both an `ability` id and a `text`, that text, keyed by the block's `src` and the id. Entity
+ * ids are per file, so the lookup is good for this file's boards only.
+ */
+export function abilityNames(timeline: StepTimeline): (src: unknown, ability: unknown) => string | undefined {
+    const cached = namesCache.get(timeline);
+    if (cached) return cached;
+    const byKey = new Map<string, string>();
+    for (let index = 0; index < timeline.length && timeline.hasBlocks; index++) {
+        for (const b of timeline.blocksOf(index)) {
+            if ((b.kind !== 'ability' && b.kind !== 'trigger') || typeof b.ability !== 'string' || typeof b.text !== 'string' || !b.text.trim() || b.src === undefined) continue;
+            const key = `${String(b.src)}\n${b.ability}`;
+            if (!byKey.has(key)) byKey.set(key, shorten(displayText(b.text.replace(/[\r\n]+/g, ' '))));
+        }
+    }
+    const lookup = (src: unknown, ability: unknown): string | undefined => (typeof ability === 'string' && src !== undefined ? byKey.get(`${String(src)}\n${ability}`) : undefined);
+    namesCache.set(timeline, lookup);
+    return lookup;
+}
 
 const get = (board: Board, ref: unknown): Entity | undefined => {
     const key = String(ref);
@@ -62,7 +95,9 @@ export function activeEffectRows(board: Board, ctx: Ctx): EffectRow[] {
         const targets = targetsOf(e).map((t) => refName(board, t, ctx));
         const on = targets.length ? `on ${targets.join(', ')}` : '';
         const how = durationWords(e.a.duration, e.a.untilText);
-        const head = src ? (text ? `${src}: ${text}` : `An effect of ${src}`) : (text || 'An effect');
+        const named = ctx.abilityName?.(e.a.src, e.a.ability);
+        const from = src && named ? `${src} (${named})` : src;
+        const head = from ? (text ? `${from}: ${text}` : `An effect of ${from}`) : (text || 'An effect');
         return { key, text: [head, [on, how].filter(Boolean).join(', ')].filter(Boolean).join(' — '), seat: seatOf(e) };
     });
 }
@@ -88,10 +123,15 @@ export function spentAbilityRows(board: Board, ctx: Ctx): SpentAbilityRow[] {
         const uses = Array.isArray(e.a.abilityUses) ? e.a.abilityUses.slice(0, 20) : [];
         uses.forEach((u, i) => {
             if (!u || typeof u !== 'object' || Array.isArray(u)) return;
-            const { count, max, per, seat } = u as Record<string, unknown>;
+            const { count, max, per, seat, ability } = u as Record<string, unknown>;
             if (typeof count !== 'number' || typeof max !== 'number' || count < max) return;
             const span = per === 'phase' || per === 'round' || per === 'game' ? ` for this ${per}` : '';
-            out.push({ key: `${key}:${i}`, seat: seat === 1 || seat === 2 ? seat : seatOf(e), text: `${refName(board, key, ctx)}: ability used ${count} of ${max}${span}` });
+            // A limited effect carries its uses too (a discount on the next two cards played): it is its source's.
+            const effect = e.a.kind === 'effect';
+            const card = effect ? e.a.src : key;
+            const who = card === undefined ? 'An effect' : effect ? `An effect of ${refName(board, card, ctx)}` : refName(board, card, ctx);
+            const what = ctx.abilityName?.(card, ability) ?? (effect ? 'it' : 'ability');
+            out.push({ key: `${key}:${i}`, seat: seat === 1 || seat === 2 ? seat : seatOf(e), text: `${who}: ${what} used ${count} of ${max}${span}` });
         });
     }
     return out;

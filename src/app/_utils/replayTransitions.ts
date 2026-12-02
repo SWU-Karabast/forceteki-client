@@ -44,9 +44,10 @@ const baseRef = (seat: Seat): string => `base@${seat}`;
  *
  * Motion is read off the two boards (`changes`, from swupgnChanges): what entered, left,
  * moved, was damaged or changed hands. Those are facts, so a file with no blocks animates
- * too. One thing is only in blocks: an attack. Two boards show an exhausted unit and damage
- * somewhere, not who struck whom, so the lunge is drawn only when an `attack` block names the
- * attacker and the defender; otherwise the damage flashes where it landed and nothing lunges.
+ * too. Who struck whom is in one of two places and is never worked out from damage: an
+ * `attack` block, or the board itself, which names the attacker and the defender while an
+ * attack is being resolved at a step (`g.attacker`, `g.defender`). The lunge is drawn for
+ * either; with neither, the damage flashes where it landed and nothing lunges.
  */
 export function stepTransitions(changes: readonly BoardChange[], blocks: readonly BlockRecord[], prev: StepBoard | undefined, next: StepBoard): Transition[] {
     if (!prev) return [];
@@ -54,23 +55,30 @@ export function stepTransitions(changes: readonly BoardChange[], blocks: readonl
     const after = next.board.entities;
     const has = (m: Record<string, Entity>, k: string): boolean => Object.prototype.hasOwnProperty.call(m, k);
     const ent = (key: string): Entity | undefined => (has(after, key) ? after[key] : has(before, key) ? before[key] : undefined);
-    const inPlayAfter = (key: string): boolean => has(after, key) && isArena(after[key].zone);
+    const inArenaAfter = (key: string): boolean => has(after, key) && isArena(after[key].zone);
     const out: Transition[] = [];
 
     // Attacks, from blocks: attacker, defender, and whether each pair's combat damage is the lunge's.
     const combat = new Set<string>();
-    for (const b of blocks) {
-        if (b.kind !== 'attack' || b.src === undefined || !b.targets?.length || (b.p !== 1 && b.p !== 2)) continue;
-        const atk = String(b.src);
-        const target = String(b.targets[0]);
+    const lunge = (atk: string, target: string, seat: Seat): void => {
         const seatTarget = /^p([12])$/.exec(target);
         const defender = ent(target);
         const onBase = !!seatTarget || defender?.a.kind === 'base';
         const defSeat = seatTarget ? (Number(seatTarget[1]) as Seat) : seatOf(defender);
         const def = onBase && defSeat ? baseRef(defSeat) : target;
-        out.push({ kind: 'attack', atk, def, seat: b.p, defenderType: onBase ? 'base' : 'unit', survived: onBase || inPlayAfter(target) });
+        out.push({ kind: 'attack', atk, def, seat, defenderType: onBase ? 'base' : 'unit', survived: onBase || inArenaAfter(target) });
         combat.add(atk);
         if (!onBase) combat.add(target);
+    };
+    for (const b of blocks) {
+        if (b.kind !== 'attack' || b.src === undefined || !b.targets?.length || (b.p !== 1 && b.p !== 2)) continue;
+        lunge(String(b.src), String(b.targets[0]), b.p);
+    }
+    // An attack the board shows being resolved at this step and not at the last, which no block of the step told.
+    for (const c of changes) {
+        if (c.kind !== 'attack' || c.def === undefined || combat.has(c.atk)) continue;
+        const seat = seatOf(ent(c.atk));
+        if (seat) lunge(c.atk, c.def, seat);
     }
 
     const draws: Record<Seat, string[]> = { 1: [], 2: [] };
@@ -152,7 +160,7 @@ export function stepTransitions(changes: readonly BoardChange[], blocks: readonl
                     out.push({ kind: 'heal', tgt: c.key, amt: -c.delta, hp: left });
                 } else if (!combat.has(c.key)) {
                     // Combat damage is drawn by the lunge; anything else is a flash where it landed.
-                    out.push({ kind: 'damage', tgt: c.key, amt: c.delta, hp: left, survived: inPlayAfter(c.key) });
+                    out.push({ kind: 'damage', tgt: c.key, amt: c.delta, hp: left, survived: inArenaAfter(c.key) });
                 }
                 break;
             }
@@ -177,11 +185,4 @@ export function stepTransitions(changes: readonly BoardChange[], blocks: readonl
         if (drew[seat]) out.push({ kind: 'draw', seat, cards: draws[seat] });
     }
     return out;
-}
-
-/** The attack a step's blocks record, for the board's attack and defend arrows; undefined when none does. */
-export function attackOfStep(blocks: readonly BlockRecord[]): { atk?: string; def?: string } | undefined {
-    const b = blocks.find((x) => x.kind === 'attack');
-    if (!b) return undefined;
-    return { ...(b.src !== undefined ? { atk: String(b.src) } : {}), ...(b.targets?.length ? { def: String(b.targets[0]) } : {}) };
 }

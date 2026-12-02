@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { attackOfStep, stepTransitions, type Transition } from '../replayTransitions';
+import { stepTransitions, type Transition } from '../replayTransitions';
 import { diffBoards } from '../swupgnChanges';
-import { openReal, openVector, withoutBlocks, type Opened } from './files';
+import { openCurrent, openReal, openVector, withoutBlocks, type Opened } from './files';
 
 const at = (o: Opened, k: number): Transition[] => {
     const prev = k > 0 ? o.timeline.at(k - 1) : undefined;
@@ -54,7 +54,6 @@ describe('stepTransitions', () => {
         expect(withBlocks).toContainEqual({ kind: 'attack', atk: '4', def: '6', seat: 2, defenderType: 'unit', survived: false });
         expect(withBlocks.some((t) => t.kind === 'damage')).toBe(false);
         expect(withBlocks).toContainEqual({ kind: 'defeat', card: '6', seat: 1, reason: '' });
-        expect(attackOfStep(o.timeline.blocksOf(8))).toEqual({ atk: '4', def: '6' });
 
         // The same boards with no blocks: the damage flashes where it landed, and nothing lunges.
         const bare = withoutBlocks(o);
@@ -62,7 +61,19 @@ describe('stepTransitions', () => {
         expect(withoutAttack.some((t) => t.kind === 'attack')).toBe(false);
         expect(withoutAttack).toContainEqual(expect.objectContaining({ kind: 'damage', tgt: '4', amt: 5, survived: true }));
         expect(withoutAttack).toContainEqual({ kind: 'defeat', card: '6', seat: 1, reason: '' });
-        expect(attackOfStep(bare.timeline.blocksOf(8))).toBeUndefined();
+    });
+
+    it('draws an attack the board itself shows being resolved, with no block (g.attacker, g.defender)', () => {
+        const o = openCurrent('full');
+        expect(o.timeline.hasBlocks).toBe(false);
+        // Step 88: Luke Skywalker (2) on Player 2's base. Step 103: Darth Vader (4) on Luke.
+        expect(at(o, 88).filter((t) => t.kind === 'attack')).toEqual([{ kind: 'attack', atk: '2', def: 'base@2', seat: 1, defenderType: 'base', survived: true }]);
+        expect(at(o, 103).filter((t) => t.kind === 'attack')).toEqual([{ kind: 'attack', atk: '4', def: '2', seat: 2, defenderType: 'unit', survived: true }]);
+        // The attack is still being resolved at the next step: it is not drawn a second time.
+        const again = o.timeline.at(104).board.entities.g.a.attacker !== undefined;
+        if (again) expect(at(o, 104).some((t) => t.kind === 'attack')).toBe(false);
+        // A step with no attack on its board lunges nothing.
+        expect(at(o, 87).some((t) => t.kind === 'attack')).toBe(false);
     });
 
     it('animates a real game from its boards alone: base hits, deploys, exits', () => {

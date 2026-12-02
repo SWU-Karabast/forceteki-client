@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { keyMoments, recordedChoices, resourceChoices, resourcingReport, roundDigests } from '../replayInsights';
+import { howCounts, keyMoments, recordedChoices, resourceChoices, resourcingReport, roundDigests } from '../replayInsights';
 import { StepTimeline } from '../swupgnTimeline';
-import { openReal, openVector, seatName, withoutBlocks } from './files';
+import { editedVectorText, openCurrent, openReal, openText, openVector, seatName, withoutBlocks } from './files';
 
 describe('resourceChoices', () => {
     it('lists each card a seat put into its resource row, with the hand it was in, from the boards alone', () => {
@@ -149,5 +149,64 @@ describe('roundDigests', () => {
         expect(Object.keys(r8.perSeat)).toEqual(['1', '2']);
         expect(r8.moments.map((m) => m.kind)).toEqual(expect.arrayContaining(['damage', 'leftPlay', 'deploy', 'initiative']));
         expect(digests[11].moments.at(-1)).toMatchObject({ kind: 'result' });
+    });
+});
+
+describe('the way it happened (a block\'s `how`)', () => {
+    // hand-loss-x step 8: Player 2's unit (4) attacks Player 1's (6); each deals 5; 6 is defeated.
+    const text = editedVectorText('hand-loss-x.full', [
+        ['{"t":"block","id":18,"kind":"damage","p":2,"src":4,"targets":[6],"amount":5,"parent":14,"group":1}', '{"t":"block","id":18,"kind":"damage","p":2,"src":4,"targets":[6],"amount":5,"parent":14,"group":1,"how":"combat"}'],
+        ['{"t":"block","id":19,"kind":"damage","p":1,"src":6,"targets":[4],"amount":5,"parent":14,"group":1}', '{"t":"block","id":19,"kind":"damage","p":1,"src":6,"targets":[4],"amount":5,"parent":14,"group":1,"how":"combat"}'],
+        ['{"t":"block","id":20,"kind":"defeat","p":2,"src":4,"targets":[6],"parent":14}', '{"t":"block","id":20,"kind":"defeat","p":2,"src":4,"targets":[6],"parent":14,"how":"damage"}'],
+    ]);
+    const o = openText(text);
+
+    it('counts each way by seat and kind, from blocks, in words', () => {
+        const rows = howCounts(o.timeline);
+        expect(rows).toContainEqual({ seat: 2, kind: 'damage', how: 'combat', text: 'Damage dealt: combat damage', count: 1 });
+        expect(rows).toContainEqual({ seat: 1, kind: 'damage', how: 'combat', text: 'Damage dealt: combat damage', count: 1 });
+        expect(rows).toContainEqual({ seat: 2, kind: 'defeat', how: 'damage', text: 'Defeats: by damage', count: 1 });
+        // The vector's own deck blocks say which end of the deck.
+        expect(rows.filter((r) => r.kind === 'deck').map((r) => [r.seat, r.how, r.count])).toEqual(expect.arrayContaining([[1, 'bottom', 1], [1, 'top', 1]]));
+    });
+
+    it('is empty for a file with no blocks, and for blocks that carry none', () => {
+        expect(howCounts(openCurrent('full').timeline)).toEqual([]);
+        expect(howCounts(withoutBlocks(o).timeline)).toEqual([]);
+        expect(howCounts(openVector('attachments.full').timeline)).toEqual([]);
+    });
+
+    it('counts a kind and a value it does not know as the file writes them', () => {
+        const last = o.file.records.length - 1;
+        const file = { ...o.file, records: [...o.file.records.slice(0, last), { t: 'block' as const, id: 9001, kind: 'x_orbit', p: 1 as const, how: 'slowly' }, { t: 'block' as const, id: 9002, kind: 'x_orbit', p: 1 as const, how: 'slowly' }, o.file.records[last]] };
+        const rows = howCounts(new StepTimeline(file));
+        expect(rows).toContainEqual({ seat: 1, kind: 'x_orbit', how: 'slowly', text: 'x_orbit: slowly', count: 2 });
+    });
+
+    it('adds a defeat\'s cause to the unit that left play, and nothing where no block says', () => {
+        const moments = keyMoments(o.file, o.timeline, seatName);
+        const left = moments.filter((m) => m.kind === 'leftPlay' && m.index === 8).map((m) => m.text);
+        expect(left).toHaveLength(1);
+        expect(left[0]).toMatch(/ → Player 1's discard pile \(by damage\)$/);
+        const plain = keyMoments(openVector('hand-loss-x.full').file, openVector('hand-loss-x.full').timeline, seatName).filter((m) => m.kind === 'leftPlay' && m.index === 8).map((m) => m.text);
+        expect(plain).toEqual([left[0].replace(' (by damage)', '')]);
+    });
+
+    it('adds how a game ended to its result', () => {
+        const tiny = openVector('tiny.full');
+        const last = tiny.file.records.length - 1;
+        const file = { ...tiny.file, records: [...tiny.file.records.slice(0, last), { t: 'set' as const, e: 'g' as const, a: { result: 'p2' } }, { t: 'block' as const, id: 9001, kind: 'gameEnd', p: 2 as const, how: 'concede' }, tiny.file.records[last]] };
+        const result = keyMoments(file, new StepTimeline(file), seatName).filter((m) => m.kind === 'result').map((m) => m.text);
+        expect(result).toEqual(['The game ends: Player 2 wins (a player conceded)']);
+    });
+});
+
+describe('keyMoments: leaving play, by the zone registry', () => {
+    it('reads units leaving the arenas of the current writer\'s game', () => {
+        const o = openCurrent('full');
+        const moments = keyMoments(o.file, o.timeline, seatName);
+        expect(moments.filter((m) => m.kind === 'result').map((m) => m.text)).toEqual(['The game ends: Player 2 wins']);
+        expect(moments.filter((m) => m.kind === 'leftPlay').length).toBeGreaterThan(3);
+        for (const m of moments.filter((x) => x.kind === 'leftPlay')) expect(m.text).toMatch(/(ground|space) arena → .* discard pile$/);
     });
 });

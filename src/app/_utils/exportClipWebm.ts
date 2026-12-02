@@ -50,8 +50,11 @@ export interface SeatScene {
     /** `handCount`; undefined when the file does not state it. */
     hand: number | undefined;
 
-    /** Units in the arenas on the seat's side, not counting what is attached to them. */
-    inPlay: number;
+    /**
+     * Cards in the two arenas on the seat's side that no card holds: the units on the table. It
+     * is not "in play", which by the zone registry takes in the resource row and the base zone too.
+     */
+    inArenas: number;
 }
 
 export interface ClipScene {
@@ -83,7 +86,7 @@ export function sceneOf(board: Board, file: SwuPgnFile, step: { round?: number; 
             resourcesReady: row.filter((e) => e.a.exhausted !== true).length,
             resourcesExhausted: row.filter((e) => e.a.exhausted === true).length,
             hand: num(board.entities[`p${seat}`]?.a.handCount),
-            inPlay: mine.filter((e) => (e.zone === 'ground' || e.zone === 'space') && e.parent === undefined).length,
+            inArenas: mine.filter((e) => (e.zone === 'ground' || e.zone === 'space') && e.parent === undefined).length,
         };
     };
     // Each seat's leaders as they read on this board (a deployed leader by the side that is up).
@@ -149,7 +152,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, scene: ClipScene, caption: str
         const lines = [
             `Resources: ${s.resourcesReady} ready, ${s.resourcesExhausted} exhausted`,
             ...(s.hand !== undefined ? [`Hand: ${s.hand}`] : []),
-            `In play: ${s.inPlay}`,
+            `Units: ${s.inArenas}`,
         ];
         lines.forEach((t, k) => ctx.fillText(t, x, 320 + k * 36));
     });

@@ -1,6 +1,8 @@
 import type { Entity, Seat } from '@swupgn/format';
-import { isEffect, seatOf } from './swupgnBoardAdapter';
+import { displayText, shorten } from './displayText';
+import { isEffect, isHeldUpgrade, seatOf } from './swupgnBoardAdapter';
 import { entityName, UNKNOWN_CARD, type CardNames } from './swupgnNames';
+import { isInPlayZone } from './swupgnZones';
 import type { StepBoard } from './swupgnTimeline';
 
 /**
@@ -11,8 +13,12 @@ import type { StepBoard } from './swupgnTimeline';
  * what every feature falls back on when a step has no blocks. It says WHAT changed and never
  * WHY: a card that is in a hand on one board and in an arena on the next moved there, but
  * whether it was played, put into play by an ability or returned is not on a board. Nothing
- * here guesses at an attack, a trigger, a cost or who chose what; those are in blocks or
- * nowhere.
+ * here guesses at a trigger, a cost or who chose what; those are in blocks or nowhere.
+ *
+ * Three things a board does say about what was done, and they are read off it as it states
+ * them: the seat whose pass was the last action (`g.lastPass`), the attack being resolved
+ * when a seat is asked something (`g.attacker`, `g.defender`), and who took the plan or blast
+ * counter (`g.plan`, `g.blast`), SPEC §7.4.
  */
 export type BoardChange =
 
@@ -34,7 +40,9 @@ export type BoardChange =
     /** `delta` above zero is damage taken, below zero damage removed. `now` is the damage on it. */
     | { kind: 'damage'; key: string; delta: number; now: number; hp: number | undefined; base: boolean }
     | { kind: 'exhaust' | 'ready'; key: string; zone: string | undefined; seat: Seat | undefined }
-    | { kind: 'stats'; key: string; power: [number, number] | undefined; hp: [number, number] | undefined }
+
+    /** `gives`: the card is attached to another, so the numbers are what it gives its host, not its own (SPEC §22.1). */
+    | { kind: 'stats'; key: string; power: [number, number] | undefined; hp: [number, number] | undefined; gives?: true }
     | { kind: 'deploy'; key: string; deployed: boolean }
     | { kind: 'flip'; key: string }
     | { kind: 'epic'; key: string }
@@ -47,6 +55,15 @@ export type BoardChange =
     | { kind: 'turn'; seat: Seat | undefined }
     | { kind: 'initiative'; seat: Seat }
     | { kind: 'initiativeTaken'; now: boolean }
+
+    /** `g.lastPass` names this seat and did not at the step before: its pass was the last action. */
+    | { kind: 'pass'; seat: Seat }
+
+    /** An attack is being resolved at this step that was not at the step before: `g.attacker` on `g.defender`. */
+    | { kind: 'attack'; atk: string; def: string | undefined }
+
+    /** A seat took the plan or the blast counter, in a format that has one. */
+    | { kind: 'counter'; counter: 'plan' | 'blast'; seat: Seat }
     | { kind: 'result'; now: string };
 
 const FIXED = new Set(['g', 'p1', 'p2']);
@@ -103,8 +120,8 @@ export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardC
         }
         if (seatOf(was) !== seatOf(now) && !moved) {
             push({ kind: 'control', key, from: seatOf(was), to: seatOf(now) });
-        } else if (seatOf(was) !== seatOf(now) && now.zone !== 'hand' && now.zone !== 'discard' && now.zone !== 'captured') {
-            // It changed sides as it moved between zones of play (taken from one arena into another).
+        } else if (seatOf(was) !== seatOf(now) && isInPlayZone(now.zone)) {
+            // It changed sides as it moved into a zone that is in play (taken from one arena into another).
             push({ kind: 'control', key, from: seatOf(was), to: seatOf(now) });
         }
         const dWas = num(was.a.damage);
@@ -121,7 +138,8 @@ export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardC
             const h: [number | undefined, number | undefined] = [num(was.a.hp), num(now.a.hp)];
             const power = p[0] !== undefined && p[1] !== undefined && p[0] !== p[1] ? [p[0], p[1]] as [number, number] : undefined;
             const hp = h[0] !== undefined && h[1] !== undefined && h[0] !== h[1] ? [h[0], h[1]] as [number, number] : undefined;
-            if (power || hp) push({ kind: 'stats', key, power, hp });
+            // The same card attached and not attached means two things by these numbers, so a change of host is no change of stats.
+            if ((power || hp) && isHeldUpgrade(was) === isHeldUpgrade(now)) push({ kind: 'stats', key, power, hp, ...(isHeldUpgrade(now) ? { gives: true as const } : {}) });
         }
         if (typeof now.a.deployed === 'boolean' && was.a.deployed !== now.a.deployed && typeof was.a.deployed === 'boolean') {
             push({ kind: 'deploy', key, deployed: now.a.deployed });
@@ -160,6 +178,14 @@ export function diffBoards(prev: StepBoard | undefined, next: StepBoard): BoardC
     if (typeof gNow.initiativeTaken === 'boolean' && typeof gWas.initiativeTaken === 'boolean' && gWas.initiativeTaken !== gNow.initiativeTaken) {
         out.push({ kind: 'initiativeTaken', now: gNow.initiativeTaken });
     }
+    if ((gNow.lastPass === 1 || gNow.lastPass === 2) && gWas.lastPass !== gNow.lastPass) out.push({ kind: 'pass', seat: gNow.lastPass });
+    if (gNow.attacker !== undefined && gNow.attacker !== null && (String(gWas.attacker) !== String(gNow.attacker) || String(gWas.defender) !== String(gNow.defender))) {
+        out.push({ kind: 'attack', atk: String(gNow.attacker), def: gNow.defender === undefined || gNow.defender === null ? undefined : String(gNow.defender) });
+    }
+    for (const counter of ['plan', 'blast'] as const) {
+        const seat = gNow[counter];
+        if ((seat === 1 || seat === 2) && gWas[counter] !== seat) out.push({ kind: 'counter', counter, seat });
+    }
     if (gWas.active !== gNow.active) out.push({ kind: 'turn', seat: gNow.active === 1 || gNow.active === 2 ? gNow.active : undefined });
     if (typeof gNow.result === 'string' && gWas.result !== gNow.result) out.push({ kind: 'result', now: gNow.result });
     return out;
@@ -196,7 +222,7 @@ const zoneWord = (zone: string | undefined): string => (zone === undefined ? 'no
 /** Zones that belong to a seat ("Player 1's hand"), as opposed to shared words ("captured"). */
 const SEAT_ZONES = new Set(['hand', 'deck', 'resource', 'ground', 'space', 'discard', 'base']);
 
-const signed = (n: number): string => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** One line of the board's own story: what changed, in words, and how much it matters for a caption. */
@@ -276,8 +302,10 @@ export function changeLines(changes: readonly BoardChange[], prev: StepBoard | u
                 else lines.push({ text: `${subject(c.key)} is ${c.kind === 'exhaust' ? 'exhausted' : 'readied'}`, weight: 2 });
                 break;
             case 'stats': {
-                const bits = [c.power ? `power ${c.power[0]} → ${c.power[1]}` : '', c.hp ? `HP ${c.hp[0]} → ${c.hp[1]}` : ''].filter(Boolean);
-                lines.push({ text: `${subject(c.key)}: ${bits.join(', ')}`, weight: 2 });
+                // On an attached card the numbers are what it gives its host, so they read as modifiers.
+                const n = (v: number): string => (c.gives ? signed(v) : String(v));
+                const bits = [c.power ? `power ${n(c.power[0])} → ${n(c.power[1])}` : '', c.hp ? `HP ${n(c.hp[0])} → ${n(c.hp[1])}` : ''].filter(Boolean);
+                lines.push({ text: `${subject(c.key)}${c.gives ? ' now gives' : ''}: ${bits.join(', ')}`, weight: 2 });
                 break;
             }
             case 'deploy':
@@ -293,9 +321,14 @@ export function changeLines(changes: readonly BoardChange[], prev: StepBoard | u
                 lines.push({ text: `${baseName(c.key)} is defeated`, weight: 0 });
                 break;
             case 'effectStart':
-            case 'effectEnd':
-                lines.push({ text: `A lasting effect ${c.kind === 'effectStart' ? 'begins' : 'ends'}${c.src !== undefined ? ` (from ${subject(c.src)})` : ''}`, weight: 2 });
+            case 'effectEnd': {
+                // "Appears", not "begins": in a seat's file an effect whose source was hidden is on
+                // the board only from the step that source is revealed ([W-31]), which may be later.
+                const said = ent(c.key)?.a.text;
+                const what = typeof said === 'string' && said.trim() ? `: ${shorten(displayText(said.replace(/[\r\n]+/g, ' ')))}` : '';
+                lines.push({ text: `A lasting effect ${c.kind === 'effectStart' ? 'appears' : 'ends'}${c.src !== undefined ? ` (from ${subject(c.src)})` : ''}${what}`, weight: 2 });
                 break;
+            }
             case 'hand':
             case 'deck':
             case 'credits':
@@ -315,6 +348,15 @@ export function changeLines(changes: readonly BoardChange[], prev: StepBoard | u
                 break;
             case 'initiativeTaken':
                 if (c.now) lines.push({ text: 'The initiative is taken', weight: 0 });
+                break;
+            case 'pass':
+                lines.push({ text: `${ctx.seatName(c.seat)} passes`, weight: 0 });
+                break;
+            case 'attack':
+                lines.push({ text: `${subject(c.atk)} is attacking${c.def !== undefined ? ` ${subject(c.def)}` : ''}`, weight: 0 });
+                break;
+            case 'counter':
+                lines.push({ text: `${ctx.seatName(c.seat)} takes the ${c.counter} counter`, weight: 0 });
                 break;
             case 'turn':
                 if (c.seat !== undefined) lines.push({ text: `${ctx.seatName(c.seat)} to act`, weight: 3 });

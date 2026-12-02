@@ -16,8 +16,10 @@ import type { ISeatDeckProps } from './ReplayTypes';
  * file, both in a public one) is only the cards the file has shown, and is listed as that.
  *
  * The upcoming draws are shown only where the file records them: a full record whose writer
- * wrote each deck's order at every step. They sit behind a toggle: knowing the next draw is
- * the point when you are studying a decision, and a spoiler when you are just watching.
+ * wrote each deck's order at every step. Where it did not, the file may still say what was put
+ * on top of a deck or at its bottom (its `deck` blocks, until a shuffle), and those cards are
+ * listed as known. Both sit behind a toggle: knowing the next draw is the point when you are
+ * studying a decision, and a spoiler when you are just watching.
  */
 const PEEK = 5;
 
@@ -62,6 +64,30 @@ const SeatDeck: React.FC<ISeatDeckProps> = ({ seat, name, reveal }) => {
                 <Typography variant="caption" sx={styles.shuffled}>
                     {WHY_NO_ORDER[deck.orderUnknown]}
                 </Typography>
+            )}
+            {deck.knownTop && (
+                <>
+                    <Typography variant="caption" sx={styles.nextHeading} title="Cards the file shows being put on top of this deck since it was last shuffled">
+                        Known on top
+                    </Typography>
+                    {deck.knownTop.slice(0, PEEK).map((cardId, i) => (
+                        <Typography key={`top-${cardId}-${i}`} variant="caption" sx={styles.nextCard(reveal)}>
+                            {i + 1}. {reveal ? displayText(names.nameOf(cardId)) : '· · · · ·'}
+                        </Typography>
+                    ))}
+                </>
+            )}
+            {deck.knownBottom && (
+                <>
+                    <Typography variant="caption" sx={styles.nextHeading} title="Cards the file shows being put at the bottom of this deck since it was last shuffled. The last one listed is the bottom card.">
+                        Known at the bottom
+                    </Typography>
+                    {deck.knownBottom.slice(-PEEK).map((cardId, i) => (
+                        <Typography key={`bottom-${cardId}-${i}`} variant="caption" sx={styles.nextCard(reveal)}>
+                            {reveal ? displayText(names.nameOf(cardId)) : '· · · · ·'}
+                        </Typography>
+                    ))}
+                </>
             )}
 
             {deck.remaining && (
@@ -122,12 +148,16 @@ const DeckTab: React.FC = () => {
     const { header, deckNow } = useReplay();
     const [reveal, setReveal] = useState(false);
     const hasOrder = !!deckNow[1].next || !!deckNow[2].next;
+    const hasKnown = ([1, 2] as const).some((seat) => !!deckNow[seat].knownTop || !!deckNow[seat].knownBottom);
     const partial = !deckNow[1].complete || !deckNow[2].complete;
 
     return (
         <Box sx={styles.container}>
-            {hasOrder && (
-                <Tooltip title="The file records the order of each deck at every step, so the upcoming draws are the file's own">
+            {(hasOrder || hasKnown) && (
+                <Tooltip title={hasOrder
+                    ? 'The file records the order of each deck at every step, so the upcoming draws are the file\'s own'
+                    : 'The file shows these cards being put on top of a deck or at its bottom. They stay known until the deck is shuffled.'}
+                >
                     <SeekRow
                         onClick={() => setReveal((r) => !r)}
                         pressed={reveal}

@@ -465,6 +465,7 @@ const LeaderBaseCard: React.FC<ILeaderBaseCardProps> = ({
                             outlineOffset: '-1.5px',
                         }}>
                         <Typography sx={styles.capturedCardName}>
+                            {upgrade.statModifier && <Box component="span" sx={{ fontWeight: '800', marginRight: '0.4em' }}>{upgrade.statModifier}</Box>}
                             {upgrade.name}
                         </Typography>
                     </UpgradeStrip>

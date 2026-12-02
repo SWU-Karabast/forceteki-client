@@ -42,7 +42,7 @@ export interface AdaptedCard {
     parentCardId?: string;
     aspects?: string[];
 
-    /** The unit's current keywords, as the file lists them (SPEC §22.1 `keywords`). */
+    /** The card's current keywords, as the file lists them, on whatever kind of card (SPEC §22.1 `keywords`). */
     keywords?: string[];
 
     /** GameCard's own Sentinel icon flag, set from `keywords`. */
@@ -54,11 +54,17 @@ export interface AdaptedCard {
     /** Which side of a double-sided leader is up. Absent on every other card; absent is never "back side". */
     onStartingSide?: boolean;
 
-    /** The live board's attack and defend arrows, for the step an attack was made in. */
+    /** The live board's attack and defend arrows: the attack being resolved at this step (`g.attacker`, `g.defender`). */
     isAttacker?: boolean;
     isDefender?: boolean;
 
-    /** The unit has lost its abilities (`blank`). */
+    /**
+     * On a card attached to another: what it gives its host ("+2/+1"). `power` and `hp` on such
+     * a card are a modifier, not a total (SPEC §22.1), so it carries no `power` or `hp` of its own here.
+     */
+    statModifier?: string;
+
+    /** The card has lost its abilities (`blank`): any card, not only a unit. */
     isBlanked?: boolean;
 
     /** A base defeated, with or without lethal damage (`defeated`). */
@@ -83,9 +89,6 @@ export interface AdaptOptions {
 
     /** Entities to glow: what acted or changed in this step. */
     highlight?: ReadonlySet<string>;
-
-    /** The attack made in this step, when a block records one: attacker and defender. */
-    attack?: { atk?: string; def?: string };
 
     /** The card last played, previewed in the opponent tray as the live board does. */
     lastPlayedCard?: { set: string; number: number };
@@ -152,6 +155,31 @@ export function isEffect(e: Entity): boolean {
     return e.a.kind === 'effect' || e.zone === undefined;
 }
 
+/**
+ * Whether an entity is attached to another as an upgrade or a pilot: the registry's "upgrade"
+ * (SPEC §7.3). Its `power` and `hp` are then what it gives its host. A captured card is held
+ * too, and is not one.
+ */
+export function isHeldUpgrade(e: Entity | undefined): boolean {
+    return e !== undefined && e.parent !== undefined && (e.rel === 'attached' || e.rel === 'pilot');
+}
+
+const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+/**
+ * What an attached card gives its host, as the file states it: "+2/+1", or one number when the
+ * file holds only one. Undefined when the file states neither, and for a card that gives 0 and 0
+ * (a Shield token): there is no modifier to show.
+ */
+export function statModifierOf(e: Entity): string | undefined {
+    const power = num(e.a.power);
+    const hp = num(e.a.hp);
+    if (power === 0 && hp === 0) return undefined;
+    if (power !== undefined && hp !== undefined) return `${signed(power)}/${signed(hp)}`;
+    if (power !== undefined) return `${signed(power)} power`;
+    return hp !== undefined ? `${signed(hp)} HP` : undefined;
+}
+
 /** The board's `type` for an entity. Art needs only "token or not" and "leader"; the rest is the writer's `kind`. */
 function typeOf(e: Entity): string {
     const kind = typeof e.a.kind === 'string' ? e.a.kind : undefined;
@@ -165,6 +193,9 @@ interface CardContext {
     names: CardNames;
     seatToId: SeatToPlayerId;
     opts: AdaptOptions;
+
+    /** The attack being resolved at this step, as entity keys: `g.attacker` and `g.defender`. */
+    attack: { atk?: string; def?: string };
 }
 
 /** One entity as a board card in `zone`. An entity with no identity becomes a face-down card. */
@@ -177,8 +208,10 @@ function cardOf(key: string, e: Entity, zone: string, ctx: CardContext): Adapted
     const tokenId = known ? tokenArtId(e.card) : undefined;
     const keywords = strings(a.keywords, MAX_KEYWORDS).map((k) => shorten(displayText(k)));
     const aspects = strings(a.aspects, 8);
-    const power = num(a.power);
-    const hp = num(a.hp);
+    const held = isHeldUpgrade(e);
+    const power = held ? undefined : num(a.power);
+    const hp = held ? undefined : num(a.hp);
+    const modifier = held ? statModifierOf(e) : undefined;
     const cost = num(a.cost);
     const copy = typeof a.copyOf === 'string' ? parseSetId(a.copyOf) : undefined;
     const notes = ctx.opts.effectNotes?.get(key);
@@ -196,6 +229,7 @@ function cardOf(key: string, e: Entity, zone: string, ctx: CardContext): Adapted
         ...(cost !== undefined ? { cost } : {}),
         ...(power !== undefined ? { power } : {}),
         ...(hp !== undefined ? { hp } : {}),
+        ...(modifier !== undefined ? { statModifier: modifier } : {}),
         damage: Math.max(0, num(a.damage) ?? 0),
         exhausted: a.exhausted === true,
         selected: ctx.opts.highlight?.has(key) === true,
@@ -210,8 +244,8 @@ function cardOf(key: string, e: Entity, zone: string, ctx: CardContext): Adapted
         ...(copy ? { clonedCardId: copy, clonedCardName: entityName(e, ctx.names) } : {}),
         ...(notes?.length ? { effectNotes: [...notes] } : {}),
     };
-    if (ctx.opts.attack?.atk === key) card.isAttacker = true;
-    if (ctx.opts.attack?.def === key) card.isDefender = true;
+    if (ctx.attack.atk === key) card.isAttacker = true;
+    if (ctx.attack.def === key) card.isDefender = true;
     return card;
 }
 
@@ -272,8 +306,12 @@ function roleOf(e: Entity, h: Header): 'leader' | 'base' | undefined {
  */
 export function adaptBoard(sb: StepBoard, file: SwuPgnFile, seatToId: SeatToPlayerId, opts: AdaptOptions = {}): any {
     const board: Board = sb.board;
-    const ctx: CardContext = { names: cardNames(file), seatToId, opts };
     const g = board.entities.g?.a ?? {};
+    // The arrows are the board's own: an attack is on it only while it is being resolved at a
+    // step (SPEC §22.1). One that began and ended inside a step is in its blocks, not here.
+    const ref = (v: unknown): string | undefined => (typeof v === 'number' || typeof v === 'string' ? String(v) : undefined);
+    const attack = { atk: ref(g.attacker), def: ref(g.defender) };
+    const ctx: CardContext = { names: cardNames(file), seatToId, opts, attack };
     const piles: Record<Seat, SeatPiles> = { 1: emptyPiles(), 2: emptyPiles() };
     const get = (id: unknown): Entity | undefined => {
         const key = String(id);
@@ -349,7 +387,9 @@ export function adaptBoard(sb: StepBoard, file: SwuPgnFile, seatToId: SeatToPlay
         const ids = headerIds(file.header, seat);
         const leaders = mine.leaders.length ? mine.leaders : [headerCard(ids.leaders[0], 'leader', playerId, ctx.names)];
         const base = mine.bases[0] ?? headerCard(ids.base, 'base', playerId, ctx.names);
-        if (opts.attack?.def === `p${seat}`) base.isDefender = true;
+        if (attack.def === `p${seat}`) base.isDefender = true;
+        // Credit tokens and the Force token are never entities: they are the seat's `credits` and
+        // `force` (SPEC §7.4), read below and looked for nowhere else.
         // `handCount` is every card in the hand, known or not (SPEC §22.1); the entities are the
         // ones this file identifies. A hand the viewer sees into is all entities, each with its
         // place. In one it does not, a known card has no place ([R-18]): the known cards are

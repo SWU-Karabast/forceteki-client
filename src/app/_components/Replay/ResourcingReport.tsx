@@ -4,7 +4,7 @@ import { Box, Typography } from '@mui/material';
 import type { Seat } from '@swupgn/format';
 import { SEAT_TO_ID, useReplay } from '@/app/_contexts/Replay.context';
 import { displayText } from '@/app/_utils/displayText';
-import { resourcingReport, type RoundResourcing } from '@/app/_utils/replayInsights';
+import { howCounts, resourcingReport, type RoundResourcing } from '@/app/_utils/replayInsights';
 import SeekRow from './SeekRow';
 import type { IPlayerColumnProps } from './ReplayTypes';
 
@@ -15,6 +15,9 @@ import type { IPlayerColumnProps } from './ReplayTypes';
  * phase ended are read off the board, so every file has them. Played, paid, drawn, resourced
  * and discarded are counts of things done, which only blocks record: a file with no blocks
  * shows a dash there, never a zero, and the tab says why.
+ *
+ * Under the table: how often the blocks say something happened one way (a play with Smuggle,
+ * combat or indirect damage, a random discard, a defeat by its cause), when they say so.
  */
 const dash = (n: number | null): string => (n === null ? '—' : String(n));
 
@@ -55,6 +58,7 @@ const PlayerColumn: React.FC<IPlayerColumnProps> = ({ seat, name, rows, hasCount
 const ResourcingReport: React.FC = () => {
     const { timeline, header, seekTo } = useReplay();
     const report = useMemo(() => resourcingReport(timeline), [timeline]);
+    const ways = useMemo(() => howCounts(timeline), [timeline]);
     const rowsOf = (seat: Seat) => report.byRound.filter((r) => r.seat === seat).sort((a, b) => a.round - b.round);
     const nameOf = (seat: Seat) => displayText(seat === 1 ? header.P1 : header.P2) || SEAT_TO_ID[seat];
 
@@ -70,6 +74,16 @@ const ResourcingReport: React.FC = () => {
                 <PlayerColumn seat={1} name={nameOf(1)} rows={rowsOf(1)} hasCounts={report.hasCounts} onSeek={seekTo} />
                 <PlayerColumn seat={2} name={nameOf(2)} rows={rowsOf(2)} hasCounts={report.hasCounts} onSeek={seekTo} />
             </Box>
+            {ways.length > 0 && (
+                <Box sx={styles.ways}>
+                    <Typography variant="caption" sx={styles.waysHeading}>The way it happened, as the file records it</Typography>
+                    {ways.map((w) => (
+                        <Typography key={`${w.seat}-${w.kind}-${w.how}`} variant="caption" sx={styles.way}>
+                            {w.seat ? `${nameOf(w.seat)}: ` : ''}{w.text} ×{w.count}
+                        </Typography>
+                    ))}
+                </Box>
+            )}
             {!report.hasCounts && (
                 <Typography variant="caption" sx={styles.notRecorded}>
                     Cards played, resources paid and cards drawn are not recorded: this file holds the board at each step and no story, and a board does not say what was played or what it cost.
@@ -94,5 +108,8 @@ const styles = {
     unspent: (marked: boolean) => ({ textAlign: 'right', px: 0.5, py: 0.1, fontWeight: marked ? 700 : 400, color: marked ? 'rgba(255,200,87,0.95)' : 'rgba(255,255,255,0.85)' }),
     roundLink: { display: 'inline-block', color: 'var(--initiative-blue)', px: 0.5, borderRadius: '3px', '&:hover': { backgroundColor: 'rgba(0,186,255,0.15)' } },
     notRecorded: { display: 'block', color: 'rgba(255,200,87,0.9)', mt: 1.5 },
+    ways: { mt: 1.5 },
+    waysHeading: { display: 'block', color: 'rgba(255,255,255,0.5)', fontWeight: 600, mb: 0.25 },
+    way: { display: 'block', color: 'rgba(255,255,255,0.85)' },
     empty: { display: 'block', color: 'rgba(255,255,255,0.5)', p: 1.5 },
 };

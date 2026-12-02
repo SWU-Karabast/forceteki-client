@@ -1,6 +1,7 @@
-import { render, type Seat, type SwuPgnFile } from '@swupgn/format';
+import { render, type BlockRecord, type Seat, type SwuPgnFile } from '@swupgn/format';
 import { flatten } from './displayText';
 import { formatRoundPhase } from './replayPosition';
+import { blockDetails, withDetails } from './swupgnBlockWords';
 import { changeLines, diffBoards, type WordContext } from './swupgnChanges';
 import { cardNames } from './swupgnNames';
 import type { StepTimeline } from './swupgnTimeline';
@@ -10,7 +11,10 @@ import type { StepTimeline } from './swupgnTimeline';
  *
  * Two sources, and a step uses the first it has:
  *  - `blocks`: the file's own narrative records, turned into text by the SDK's `render` (SPEC
- *    §13, §15). The wording is the SDK's, so the viewer says what any other reader of the file says.
+ *    §13, §15). The wording is the SDK's, so the viewer says what any other reader of the file
+ *    says. `render` does not word three things a block may carry: an ability's name, the way
+ *    something happened (`how`) and who chose (`by`). Those are added to its line from the
+ *    block's own fields (swupgnBlockWords), in brackets at the end.
  *  - `boards`: what changed between the board at the step before and the board at this one
  *    (swupgnChanges). A file may hold no block at all, and Karabast's writer writes none yet.
  *    These lines say what changed, never why.
@@ -66,11 +70,51 @@ function onOneLine(file: SwuPgnFile): SwuPgnFile {
     };
 }
 
+/**
+ * The file's blocks in the order `render` tells them: each block that has no parent among the
+ * blocks before it, in file order, followed by the blocks under it, depth first.
+ */
+function blocksAsRendered(file: SwuPgnFile): BlockRecord[] {
+    interface Node { block: BlockRecord; children: Node[] }
+    const byId = new Map<unknown, Node>();
+    const top: Node[] = [];
+    for (const r of file.records) {
+        if (!r || typeof r !== 'object' || r.t !== 'block') continue;
+        const node: Node = { block: r, children: [] };
+        byId.set(r.id, node);
+        const parent = r.parent === undefined ? undefined : byId.get(r.parent);
+        (parent ? parent.children : top).push(node);
+    }
+    const out: BlockRecord[] = [];
+    const walk = (n: Node): void => {
+        out.push(n.block);
+        n.children.forEach(walk);
+    };
+    top.forEach(walk);
+    return out;
+}
+
+/**
+ * `render(file)` as lines, each block's line carrying the details `render` leaves out. The
+ * k-th block line is the k-th block in `render`'s own order; were the two ever to disagree in
+ * number, the lines are returned as `render` wrote them and nothing is added to the wrong one.
+ */
+export function renderedLines(file: SwuPgnFile): string[] {
+    const flat = onOneLine(file);
+    const lines = render(flat).split('\n');
+    const blocks = blocksAsRendered(flat);
+    if (lines.filter((l) => LINE.test(l)).length !== blocks.length) return lines;
+    // A seat is named as `render` names it, so a line reads in one voice.
+    const seat = (p: Seat): string => (p === 1 ? flat.header.P1 : flat.header.P2) || `Player ${p}`;
+    let k = 0;
+    return lines.map((raw) => (LINE.test(raw) ? withDetails(raw, blockDetails(blocks[k++], seat)) : raw));
+}
+
 /** `render(file)`, read back as lines per step: frame index -> the lines under its "Step N" header. */
 function renderedByStep(file: SwuPgnFile, timeline: StepTimeline): Map<number, StoryLine[]> {
     const out = new Map<number, StoryLine[]>();
     let current: StoryLine[] | null = null;
-    for (const raw of render(onOneLine(file)).split('\n')) {
+    for (const raw of renderedLines(file)) {
         const header = STEP_HEADER.exec(raw);
         if (header) {
             const index = timeline.indexOfSeq(Number(header[1]));
@@ -143,11 +187,11 @@ const letters = (n: number): string => {
 
 /**
  * The game as plain text, for the text log download. A file with blocks is the SDK's own
- * `render`, untouched. A file without is the same layout built from the board changes, with a
- * first line that says so.
+ * `render`, with the same details added to each line as the Story tab shows. A file without is
+ * the same layout built from the board changes, with a first line that says so.
  */
 export function storyText(file: SwuPgnFile, timeline: StepTimeline, story: readonly StepStory[]): string {
-    if (timeline.hasBlocks) return render(file);
+    if (timeline.hasBlocks) return renderedLines(file).join('\n');
     const out: string[] = ['This file records the board at each step and no story. The lines below say what changed on the board, not why.', ''];
     let round: number | undefined;
     for (const s of story) {

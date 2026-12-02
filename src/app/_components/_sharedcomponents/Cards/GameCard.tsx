@@ -377,6 +377,11 @@ const GameCard: React.FC<IGameCardProps> = ({
             padding: 0,
             lineHeight: 'normal',
         },
+        // Replay-only: what the upgrade gives its host. It leads the name so a long name cannot push it out of the strip.
+        upgradeModifier: {
+            fontWeight: '800',
+            marginRight: '0.4em',
+        },
         cloneIcon:{
             width: '100%',
             aspectRatio: '4.85',
@@ -695,6 +700,7 @@ const GameCard: React.FC<IGameCardProps> = ({
                     })}
                 >
                     <Typography sx={styles.upgradeName}>
+                        {subcard.statModifier && <Box component="span" sx={styles.upgradeModifier}>{subcard.statModifier}</Box>}
                         {subcard.clonedCardName ?? subcard.name}
                     </Typography>
 

@@ -92,12 +92,14 @@ export interface ICardData {
     clonedCardId?: ICardSetId;
     clonedCardName?: string;
     blockedFromPlayReason?: string;
-    // Replay-only: the unit's active keywords as the SWU-PGN file lists them, drawn as chips.
+    // Replay-only: the card's active keywords as the SWU-PGN file lists them, drawn as chips.
     keywords?: string[];
     // Replay-only: power/HP were rebuilt from card data because the file states none.
     statsReconstructed?: boolean;
     // Replay-only: the lasting effects that target this card, in the story's words (SWU-PGN `effects`).
     effectNotes?: string[];
+    // Replay-only: on an attached card, what it gives its host as the file states it ("+2/+1").
+    statModifier?: string;
 }
 
 export interface IServerCardData {

@@ -2,8 +2,10 @@ import type { BlockRecord, Entity, Seat, SwuPgnFile } from '@swupgn/format';
 import { byPlace, seatOf } from './swupgnBoardAdapter';
 import { changeLines, diffBoards, type BoardChange, type WordContext } from './swupgnChanges';
 import { displayText, shorten } from './displayText';
+import { howWords } from './swupgnBlockWords';
 import { cardNames, entityName } from './swupgnNames';
 import type { StepTimeline } from './swupgnTimeline';
+import { isInPlayZone } from './swupgnZones';
 
 /**
  * What the review tabs read out of a file: resource choices, recorded choices, key moments, a
@@ -143,8 +145,13 @@ export interface KeyMoment {
 
 /**
  * The swingy moments, read off the boards so every file has them: a hit of `bigDamage` or more,
- * a unit that left play, a leader deployed, the initiative taken, the game's result. Each is a
- * fact two boards show and is worded as one.
+ * a card that left play for a discard pile, a leader deployed, the initiative taken, the game's
+ * result. Each is a fact two boards show and is worded as one. Which zones are in play is the
+ * zone registry's flag (SPEC §22.2).
+ *
+ * When the step's blocks say how it happened, that is added and nothing else is: a `defeat`
+ * block's `how` for the card it names (damage, the uniqueness rule, an effect, a cost), and a
+ * `gameEnd` block's `how` for the result.
  */
 export function keyMoments(file: SwuPgnFile, timeline: StepTimeline, seatName: (seat: Seat) => string, bigDamage = 4): KeyMoment[] {
     const ctx: WordContext = { names: cardNames(file), seatName };
@@ -155,13 +162,18 @@ export function keyMoments(file: SwuPgnFile, timeline: StepTimeline, seatName: (
         const next = timeline.at(index);
         const say = (c: BoardChange): string => changeLines([c], prev, next, ctx)[0]?.text ?? '';
         const round = timeline.steps[index].round;
+        const blocks = timeline.hasBlocks ? timeline.blocksOf(index) : [];
+        const why = (kind: string, names?: string): string => {
+            const b = blocks.find((x) => x.kind === kind && typeof x.how === 'string' && (names === undefined || (x.targets ?? []).some((t) => String(t) === names)));
+            const how = b ? howWords(kind, b.how) : undefined;
+            return how ? ` (${how})` : '';
+        };
         for (const c of changes) {
-            const inPlay = (z: string | undefined) => z === 'ground' || z === 'space';
             if (c.kind === 'damage' && c.delta >= bigDamage) out.push({ index, round, kind: 'damage', text: say(c) });
-            else if (c.kind === 'move' && inPlay(c.from) && c.to === 'discard' && prev.board.entities[c.key]?.parent === undefined) out.push({ index, round, kind: 'leftPlay', text: say(c) });
+            else if (c.kind === 'move' && isInPlayZone(c.from) && c.to === 'discard' && prev.board.entities[c.key]?.parent === undefined) out.push({ index, round, kind: 'leftPlay', text: `${say(c)}${why('defeat', c.key)}` });
             else if (c.kind === 'deploy' && c.deployed) out.push({ index, round, kind: 'deploy', text: say(c) });
             else if (c.kind === 'initiativeTaken' && c.now) out.push({ index, round, kind: 'initiative', text: say(c) });
-            else if (c.kind === 'result') out.push({ index, round, kind: 'result', text: say(c) });
+            else if (c.kind === 'result') out.push({ index, round, kind: 'result', text: `${say(c)}${why('gameEnd')}` });
         }
     });
     return out;
@@ -247,6 +259,48 @@ export function resourcingReport(timeline: StepTimeline): ResourcingReport {
         }
     }
     return { rounds, byRound: [...cells.values()], hasCounts };
+}
+
+// ---- The way things happened (blocks only) --------------------------------------------------
+
+/** How often the file's blocks say something happened one way: one row per seat, kind and `how`. */
+export interface HowCount {
+    seat: Seat | undefined;
+    kind: string;
+    how: string;
+
+    /** The row in words: "Plays with Smuggle", "Damage: combat damage". */
+    text: string;
+
+    /** Blocks, each one occurrence by its kind's meaning (SPEC §13.2). */
+    count: number;
+}
+
+const HOW_KIND: Readonly<Record<string, string>> = {
+    play: 'Cards played', damage: 'Damage dealt', discard: 'Discards', return: 'Returns to hand', defeat: 'Defeats', gameEnd: 'The game ended', deck: 'Cards put on a deck',
+};
+
+/**
+ * Every `how` the blocks carry, counted (SPEC §13.1, §22.4): plays with Smuggle, with Plot or as
+ * a pilot, combat, excess and indirect damage, random discards and returns, defeats by cause.
+ * The seat is the block's `p`. A kind or a value this viewer does not know is counted like any
+ * other and shown as the file writes it. Empty for a file whose blocks carry none, and for a
+ * file with no blocks.
+ */
+export function howCounts(timeline: StepTimeline): HowCount[] {
+    const rows = new Map<string, HowCount>();
+    for (let index = 0; index < timeline.length && timeline.hasBlocks; index++) {
+        for (const b of timeline.blocksOf(index)) {
+            if (typeof b.how !== 'string' || !b.how.trim() || typeof b.kind !== 'string') continue;
+            const seat = b.p === 1 || b.p === 2 ? b.p : undefined;
+            const key = `${seat ?? 0}\n${b.kind}\n${b.how}`;
+            const label = Object.prototype.hasOwnProperty.call(HOW_KIND, b.kind) ? HOW_KIND[b.kind] : shorten(displayText(b.kind));
+            const row = rows.get(key) ?? { seat, kind: b.kind, how: b.how, text: `${label}: ${howWords(b.kind, b.how)}`, count: 0 };
+            row.count++;
+            rows.set(key, row);
+        }
+    }
+    return [...rows.values()];
 }
 
 // ---- Round digests -------------------------------------------------------------------------

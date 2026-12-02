@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { parse, type Entity, type SwuPgnFile, type SwuRecord } from '@swupgn/format';
-import { adaptBoard, byPlace, parseSetId, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
+import { adaptBoard, byPlace, isHeldUpgrade, parseSetId, statModifierOf, tokenArtId, type AdaptedCard, type SeatToPlayerId } from '../swupgnBoardAdapter';
 import { cardNames, entityName, UNKNOWN_CARD } from '../swupgnNames';
 import { StepTimeline } from '../swupgnTimeline';
+import { openCurrent } from './files';
 import { vectorText } from './vectors';
 
 const IDS: SeatToPlayerId = { 1: 'Player 1', 2: 'Player 2' };
@@ -185,13 +186,32 @@ describe('adaptBoard: attachments, control, capture and a pilot leader', () => {
 describe('adaptBoard: what the replay layers on, and what it never draws', () => {
     const t = open('tiny.full');
 
-    it('glows highlighted entities and marks an attack\'s attacker and defender', () => {
-        const s = t.at(4, { highlight: new Set(['8']), attack: { atk: '8', def: '5' } });
-        expect(P2(s).cardPiles.groundArena[0]).toMatchObject({ uuid: '8', selected: true, isAttacker: true });
-        expect(P1(s).cardPiles.groundArena[0]).toMatchObject({ uuid: '5', selected: false, isDefender: true });
-        const onBase = t.at(4, { attack: { atk: '8', def: 'p1' } });
-        expect(P1(onBase).base.isDefender).toBe(true);
-        expect(P2(onBase).base.isDefender).toBeUndefined();
+    it('glows highlighted entities', () => {
+        const s = t.at(4, { highlight: new Set(['8']) });
+        expect(P2(s).cardPiles.groundArena[0]).toMatchObject({ uuid: '8', selected: true });
+        expect(P1(s).cardPiles.groundArena[0]).toMatchObject({ uuid: '5', selected: false });
+    });
+
+    it('marks the attacker and the defender the board names, and no other (g.attacker, g.defender)', () => {
+        // A board with no attack being resolved has no arrow, whatever the step's blocks say.
+        const all = (s: ReturnType<typeof adaptBoard>): AdaptedCard[] => [P1(s), P2(s)].flatMap((p) => [...Object.values(p.cardPiles as Record<string, AdaptedCard[]>).flat(), ...p.leaders, p.base]);
+        for (let k = 0; k < t.timeline.length; k++) expect(all(t.at(k)).some((c) => c.isAttacker || c.isDefender)).toBe(false);
+
+        const real = openCurrent('full');
+        const at = (k: number) => adaptBoard(real.timeline.at(k), real.file, IDS);
+        // Step 103: Darth Vader (4) attacks Luke Skywalker (2), both deployed leaders.
+        expect(real.timeline.at(103).board.entities.g.a).toMatchObject({ attacker: 4, defender: 2 });
+        const fight = at(103);
+        expect(all(fight).filter((c) => c.isAttacker).map((c) => c.uuid)).toEqual(expect.arrayContaining(['4']));
+        expect(new Set(all(fight).filter((c) => c.isAttacker).map((c) => c.uuid))).toEqual(new Set(['4']));
+        expect(new Set(all(fight).filter((c) => c.isDefender).map((c) => c.uuid))).toEqual(new Set(['2']));
+        // Step 88: Luke attacks Player 2's base, which is an entity like any other.
+        const onBase = at(88);
+        expect(P2(onBase).base.isDefender).toBe(true);
+        expect(P1(onBase).base.isDefender).toBeUndefined();
+        // Once the attack is over the board names none, and the arrows are gone.
+        const after = real.timeline.steps.findIndex((_, k) => k > 103 && real.timeline.at(k).board.entities.g.a.attacker === undefined);
+        expect(all(at(after)).some((c) => c.isAttacker || c.isDefender)).toBe(false);
     });
 
     it('carries effect notes and the last played card through', () => {
@@ -385,5 +405,75 @@ describe('adaptBoard: the order of the cards (pos, SPEC §7.3)', () => {
         expect(byPlace({ 1: e(), 2: e() }, ['2', '1'])).toEqual(['2', '1']);
         // Whatever an untrusted file writes for `pos`, it is a place only when it is a number.
         expect(byPlace({ 1: { a: { pos: 'first' } }, 2: e(0) }, ['1', '2'])).toEqual(['2', '1']);
+    });
+});
+
+describe('what an attached card gives its host (power and hp on an upgrade, SPEC §22.1)', () => {
+    const real = openCurrent('full');
+    const at = (k: number) => adaptBoard(real.timeline.at(k), real.file, IDS);
+
+    it('shows an upgrade\'s numbers as a modifier, and gives the upgrade no power or HP of its own', () => {
+        // Step 78: Jedi Lightsaber (47, power 3, hp 3) and Vader's Lightsaber (46, power 3, hp 1) are attached.
+        const s = at(78);
+        const strips = [P1(s), P2(s)].flatMap((p) => [...p.cardPiles.groundArena, ...p.cardPiles.spaceArena] as AdaptedCard[]).filter((c) => c.parentCardId !== undefined);
+        const byName = Object.fromEntries(strips.map((c) => [c.name, c]));
+        expect(byName['Jedi Lightsaber']).toMatchObject({ statModifier: '+3/+3' });
+        expect(byName['Vader\'s Lightsaber']).toMatchObject({ statModifier: '+3/+1' });
+        for (const c of strips) {
+            expect(c).not.toHaveProperty('power');
+            expect(c).not.toHaveProperty('hp');
+        }
+        // A Shield gives nothing: it has no modifier to show.
+        expect(byName.Shield).toBeDefined();
+        expect(byName.Shield).not.toHaveProperty('statModifier');
+        // The host's own numbers are the board's totals, untouched.
+        const host = [P1(s), P2(s)].flatMap((p) => p.cardPiles.groundArena as AdaptedCard[]).find((c) => c.uuid === byName['Jedi Lightsaber'].parentCardId);
+        expect(host).toMatchObject({ power: real.timeline.at(78).board.entities[String(host?.uuid)].a.power });
+    });
+
+    it('words a modifier with its sign, one number when the file holds one, and nothing for a card that is not attached', () => {
+        const e = (a: Entity['a'], held = true): Entity => ({ a, ...(held ? { parent: 9, rel: 'attached' } : {}) });
+        expect(statModifierOf(e({ power: 2, hp: 1 }))).toBe('+2/+1');
+        expect(statModifierOf(e({ power: -1, hp: 0 }))).toBe('−1/+0');
+        expect(statModifierOf(e({ power: 2 }))).toBe('+2 power');
+        expect(statModifierOf(e({ hp: -2 }))).toBe('−2 HP');
+        expect(statModifierOf(e({}))).toBeUndefined();
+        expect(statModifierOf(e({ power: 0, hp: 0 }))).toBeUndefined();
+        expect(isHeldUpgrade(e({}))).toBe(true);
+        expect(isHeldUpgrade({ a: {}, parent: 9, rel: 'pilot' })).toBe(true);
+        // A captured card is held and is no upgrade; a unit in an arena is neither.
+        expect(isHeldUpgrade({ a: {}, parent: 9, rel: 'captured' })).toBe(false);
+        expect(isHeldUpgrade(e({}, false))).toBe(false);
+    });
+});
+
+describe('what is never an entity, and what any card may carry', () => {
+    it('reads credits and the Force off the seat, and draws no token for either (SPEC §7.4)', () => {
+        const file = parse(vectorText('tiny.full.swupgn'));
+        const records: SwuRecord[] = [...file.records.slice(0, -1), { t: 'set', e: 'p2', a: { credits: 3, force: true } } as SwuRecord, file.records[file.records.length - 1]];
+        const edited: SwuPgnFile = { ...file, records };
+        const timeline = new StepTimeline(edited);
+        const s = adaptBoard(timeline.at(timeline.length - 1), edited, IDS);
+        expect(P2(s).cardPiles.credits).toHaveLength(3);
+        expect(P2(s).forceToken.active).toBe(true);
+        expect(P1(s).cardPiles.credits).toHaveLength(0);
+        expect(P1(s).forceToken.active).toBe(false);
+        // No card on the board stands for a credit or for the Force.
+        const cards = [P1(s), P2(s)].flatMap((p) => ['hand', 'discard', 'groundArena', 'spaceArena', 'resources', 'capturedZone'].flatMap((z) => p.cardPiles[z] as AdaptedCard[]));
+        expect(cards.some((c) => /credit|force/i.test(c.name ?? ''))).toBe(false);
+    });
+
+    it('keeps keywords and a blank on whatever card the file puts them on, not only a unit in an arena', () => {
+        const file = parse(vectorText('tiny.full.swupgn'));
+        const timeline = new StepTimeline(file);
+        const sb = timeline.at(0);
+        const hand = Object.keys(sb.board.entities).find((k) => sb.board.entities[k].zone === 'hand' && sb.board.entities[k].owner === 1) as string;
+        const board = JSON.parse(JSON.stringify(sb.board)) as typeof sb.board;
+        board.entities[hand].a.keywords = ['piloting'];
+        board.entities[hand].a.traits = ['pilot', 'rebel'];
+        board.entities[hand].a.blank = true;
+        const s = adaptBoard({ board, revealed: {} }, file, IDS);
+        const card = (P1(s).cardPiles.hand as AdaptedCard[]).find((c) => c.uuid === hand);
+        expect(card).toMatchObject({ keywords: ['piloting'], isBlanked: true });
     });
 });

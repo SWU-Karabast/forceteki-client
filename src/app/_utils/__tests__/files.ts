@@ -14,6 +14,15 @@ import { vectorText } from './vectors';
 export const realGameText = (view: 'full' | 'p1' | 'p2' | 'public'): string =>
     readFileSync(path.join(__dirname, 'fixtures', `real-game.${view}.swupgn`), 'utf8');
 
+/**
+ * A second real game, of the writer at forceteki 632d22461 (2026-12-02), made the same way: 151
+ * steps, 12 rounds, a base destroyed. That writer still writes no blocks, and now writes the
+ * place of every card (`pos`), what an upgrade gives its host, what each effect does (`text`),
+ * the last pass, the attack being resolved and, in the `full` file, each deck's order.
+ */
+export const currentGameText = (view: 'full' | 'p1' | 'p2' | 'public'): string =>
+    readFileSync(path.join(__dirname, 'fixtures', `current-game.${view}.swupgn`), 'utf8');
+
 export interface Opened { file: SwuPgnFile; timeline: StepTimeline }
 
 export const openText = (text: string): Opened => {
@@ -23,6 +32,21 @@ export const openText = (text: string): Opened => {
 
 export const openVector = (name: string): Opened => openText(vectorText(`${name}.swupgn`));
 export const openReal = (view: 'full' | 'p1' | 'p2' | 'public'): Opened => openText(realGameText(view));
+export const openCurrent = (view: 'full' | 'p1' | 'p2' | 'public'): Opened => openText(currentGameText(view));
+
+/**
+ * The text of a vector with some of its lines rewritten: for a field the format defines and no
+ * vector carries yet. Each `from` must be one whole line of the file, found once.
+ */
+export const editedVectorText = (name: string, edits: ReadonlyArray<readonly [from: string, to: string]>): string => {
+    const lines = vectorText(`${name}.swupgn`).split('\n');
+    for (const [from, to] of edits) {
+        const at = lines.indexOf(from);
+        if (at === -1 || lines.indexOf(from, at + 1) !== -1) throw new Error(`not one line of ${name}: ${from}`);
+        lines[at] = to;
+    }
+    return lines.join('\n');
+};
 
 /** The same file with every block taken out: what a writer that writes boards only would have written. */
 export const withoutBlocks = (o: Opened): Opened => {

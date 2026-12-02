@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { seatDeck } from '../swupgnDeck';
-import { openReal, openVector, withoutBlocks, type Opened } from './files';
+import type { SwuPgnFile, SwuRecord } from '@swupgn/format';
+import { deckKnowledge, seatDeck } from '../swupgnDeck';
+import { StepTimeline } from '../swupgnTimeline';
+import { openCurrent, openReal, openVector, withoutBlocks, type Opened } from './files';
 
 const deck = (o: Opened, k: number, seat: 1 | 2) => seatDeck(o.file, o.timeline, k, seat);
 const total = (rows: { count: number }[] | undefined) => (rows ?? []).reduce((n, r) => n + r.count, 0);
@@ -149,5 +151,127 @@ describe('seatDeck: the order of a deck (deckOrder, [W-69])', () => {
                 expect(deck(v, 0, seat).orderUnknown).toBe('not-full');
             }
         }
+    });
+});
+
+describe('seatDeck: a real file of the current writer', () => {
+    it('holds each deck\'s order in the full file at every step, as long as deckCount says ([W-69])', () => {
+        const o = openCurrent('full');
+        for (let k = 0; k < o.timeline.length; k++) {
+            for (const seat of [1, 2] as const) {
+                const d = deck(o, k, seat);
+                expect(d.next, `step ${k} seat ${seat}`).toHaveLength(d.deckCount as number);
+                expect(d.orderUnknown).toBeUndefined();
+                expect(d.knownTop).toBeUndefined();
+            }
+        }
+    });
+
+    it('holds no order in a seat\'s file or the public one, and that writer\'s files know nothing of a deck\'s ends (no blocks)', () => {
+        for (const view of ['p1', 'p2', 'public'] as const) {
+            const o = openCurrent(view);
+            const d = deck(o, 100, 1);
+            expect(d.next).toBeUndefined();
+            expect(d).toMatchObject({ orderUnknown: 'not-full' });
+            expect(d.knownTop).toBeUndefined();
+            expect(d.knownBottom).toBeUndefined();
+        }
+    });
+});
+
+describe('deckKnowledge: what the blocks say is on top of a deck and at its bottom (SPEC §22.4, §23)', () => {
+    // tiny: at step 6 Player 2 searches the top three, draws one and puts two at the bottom,
+    // unseen by Player 1. At step 7 Bodhi Rook goes on top of Player 2's deck in front of both
+    // seats. At step 9 Player 2 draws two in the regroup phase.
+    const ends = (name: string, k: number, seat: 1 | 2) => deckKnowledge(openVector(name).timeline)[k][seat];
+    const BODHI = 'SOR#201';
+
+    it('knows, in the searching seat\'s own file, the cards it put at the bottom, in order', () => {
+        expect(ends('tiny.p2', 5, 2)).toEqual({ top: [], bottom: [] });
+        expect(ends('tiny.p2', 6, 2)).toEqual({ top: [], bottom: ['SOR#200', 'SOR#202'] });
+        expect(deck(openVector('tiny.p2'), 6, 2)).toMatchObject({ knownBottom: ['SOR#200', 'SOR#202'], orderUnknown: 'not-full' });
+        expect(deck(openVector('tiny.p2'), 6, 2).knownTop).toBeUndefined();
+    });
+
+    it('does not know them in the other seat\'s file or the public one, which never saw those cards', () => {
+        for (const name of ['tiny.p1', 'tiny.public']) expect(ends(name, 6, 2)).toEqual({ top: [], bottom: [] });
+    });
+
+    it('knows in every file a card put on top of a deck in front of both seats', () => {
+        for (const name of ['tiny.full', 'tiny.p1', 'tiny.p2', 'tiny.public']) {
+            expect(ends(name, 7, 2).top, name).toEqual([BODHI]);
+            expect(ends(name, 8, 2).top, name).toEqual([BODHI]);
+            expect(deck(openVector(name), 7, 2).knownTop, name).toEqual([BODHI]);
+        }
+        // Nothing of the kind is known of Player 1's deck.
+        expect(ends('tiny.full', 7, 1)).toEqual({ top: [], bottom: [] });
+    });
+
+    it('takes a drawn card off the top, whether or not the file names the cards drawn', () => {
+        // Player 2's own file names the two cards drawn; Player 1's holds only that two were drawn.
+        for (const name of ['tiny.full', 'tiny.p1', 'tiny.p2', 'tiny.public']) expect(ends(name, 9, 2).top, name).toEqual([]);
+        // The bottom is untouched by a draw.
+        expect(ends('tiny.p2', 9, 2).bottom).toEqual(['SOR#200', 'SOR#202']);
+        expect(ends('tiny.p2', openVector('tiny.p2').timeline.length - 1, 2).bottom).toEqual(['SOR#200', 'SOR#202']);
+    });
+
+    it('agrees with a recorded deck order where a file has both', () => {
+        // known-in-hand.p1: one card on top, two at the bottom. The full file of that game has no deckOrder,
+        // so the check is on its own DECKS order: what was put on top is drawn next.
+        const o = openVector('known-in-hand.p1');
+        const k = deckKnowledge(o.timeline);
+        const at = k.findIndex((s) => s[1].top.length > 0);
+        expect(at).toBeGreaterThan(0);
+        const top = k[at][1].top[0];
+        const gone = k.findIndex((s, i) => i > at && s[1].top.length === 0);
+        const drawn = Object.entries(o.timeline.at(gone).board.entities).filter(([key, e]) => e.owner === 1 && e.zone === 'hand' && !(key in o.timeline.at(gone - 1).board.entities)).map(([, e]) => e.card);
+        expect(drawn).toContain(top);
+    });
+
+    const withRecords = (o: Opened, change: (records: SwuRecord[]) => SwuRecord[]): Opened => {
+        const file: SwuPgnFile = { ...o.file, records: change([...o.file.records]) };
+        return { file, timeline: new StepTimeline(file) };
+    };
+    const stepAt = (o: Opened, k: number): number => o.file.records.findIndex((r) => r.t === 'step' && r.seq === k);
+
+    it('forgets everything known of a deck when that deck is shuffled', () => {
+        const o = openVector('tiny.p2');
+        const shuffled = withRecords(o, (r) => { r.splice(stepAt(o, 8), 0, { t: 'block', id: 9001, kind: 'shuffle', p: 2, amount: 0 } as SwuRecord); return r; });
+        const k = deckKnowledge(shuffled.timeline);
+        expect(k[7][2]).toEqual({ top: [BODHI], bottom: ['SOR#200', 'SOR#202'] });
+        expect(k[8][2]).toEqual({ top: [], bottom: [] });
+        // The other seat shuffling its own deck changes nothing here.
+        const other = withRecords(o, (r) => { r.splice(stepAt(o, 8), 0, { t: 'block', id: 9001, kind: 'shuffle', p: 1, amount: 0 } as SwuRecord); return r; });
+        expect(deckKnowledge(other.timeline)[8][2].top).toEqual([BODHI]);
+    });
+
+    it('forgets when a later search or look may have lifted the cards, and says no more than it is sure of', () => {
+        const o = openVector('tiny.p1');
+        // A search by Player 2 that this file shows nothing of: three cards looked at, none named.
+        const searched = withRecords(o, (r) => { r.splice(stepAt(o, 8), 0, { t: 'block', id: 9001, kind: 'search', p: 2, amount: 3 } as SwuRecord); return r; });
+        expect(deckKnowledge(searched.timeline)[8][2]).toEqual({ top: [], bottom: [] });
+    });
+
+    it('forgets when the deck\'s count moves by more than the blocks account for', () => {
+        const o = openVector('tiny.p1');
+        // One card leaves Player 2's deck at step 8 with no draw, deck or shuffle block to say how.
+        const milled = withRecords(o, (r) => { r.splice(stepAt(o, 8), 0, { t: 'set', e: 'p2', a: { deckCount: 44 } } as SwuRecord); return r; });
+        expect(deckKnowledge(o.timeline)[8][2].top).toEqual([BODHI]);
+        expect(deckKnowledge(milled.timeline)[8][2]).toEqual({ top: [], bottom: [] });
+    });
+
+    it('forgets the top when cards the file does not name are put on it', () => {
+        const o = openVector('tiny.p1');
+        const covered = withRecords(o, (r) => {
+            r.splice(stepAt(o, 8), 0, { t: 'block', id: 9001, kind: 'deck', p: 2, amount: 1, how: 'top' } as SwuRecord, { t: 'set', e: 'p2', a: { deckCount: 46 } } as SwuRecord);
+            return r;
+        });
+        expect(deckKnowledge(covered.timeline)[8][2].top).toEqual([]);
+    });
+
+    it('knows nothing in a file with no blocks', () => {
+        const bare = withoutBlocks(openVector('tiny.p2'));
+        expect(deckKnowledge(bare.timeline)).toEqual([]);
+        expect(deck(bare, 7, 2).knownTop).toBeUndefined();
     });
 });

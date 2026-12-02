@@ -13,12 +13,12 @@ import { StepTimeline, type StepBoard } from '@/app/_utils/swupgnTimeline';
 import { viewOf, type FileView, type OpenedReplay } from '@/app/_utils/swupgnOpen';
 import { chapterMarks as chapterMarksOf, formatRoundPhase, type ChapterMark } from '@/app/_utils/replayPosition';
 import { SPEEDS, dwellMs } from '@/app/_utils/replayTiming';
-import { attackOfStep, stepTransitions, type Transition } from '@/app/_utils/replayTransitions';
+import { stepTransitions, type Transition } from '@/app/_utils/replayTransitions';
 import { changedKeys, diffBoards, type BoardChange } from '@/app/_utils/swupgnChanges';
 import { buildStory, storyText, type StepStory } from '@/app/_utils/swupgnStory';
 import { parseSetId } from '@/app/_utils/swupgnBoardAdapter';
 import { seatDeck, type SeatDeck } from '@/app/_utils/swupgnDeck';
-import { activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
+import { abilityNames, activeEffectRows, effectNotesByEntity, ongoingEffectSummaries, spentAbilityRows, type EffectRow, type SpentAbilityRow } from '@/app/_utils/swupgnEffects';
 import { fileNotes as fileNotesOf, type FileNote } from '@/app/_utils/swupgnFileNotes';
 import { triggerBlobDownload, sanitizeFilename } from '@/app/_utils/downloadBlob';
 import { readPrefs, PREFS_KEY, DEFAULT_PREFS } from '@/app/_utils/replayPrefs';
@@ -92,7 +92,7 @@ export interface IReplayContextType {
     /** What the viewer has to say about the opened file: the validator's warnings, where it came from, what kind of file it is. */
     fileNotes: FileNote[];
 
-    /** Download the game as plain text: the SDK's `render` of the blocks, or the board changes. */
+    /** Download the game as plain text: the story as the Story tab tells it, from the blocks or from the board changes. */
     downloadTextLog: () => void;
 
     /** Round and phase boundaries, as scrubber marks, and a frame's "Round 2, Action Phase". */
@@ -283,7 +283,7 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
         return out;
     }, [timeline]);
 
-    const words = useMemo(() => ({ names, seatName: (seat: Seat) => SEAT_TO_ID[seat] }), [names]);
+    const words = useMemo(() => ({ names, seatName: (seat: Seat) => SEAT_TO_ID[seat], abilityName: abilityNames(timeline) }), [names, timeline]);
     const activeEffects = useMemo(() => activeEffectRows(board.board, words), [board, words]);
     const spentAbilities = useMemo(() => spentAbilityRows(board.board, words), [board, words]);
     const ongoingEffects = useMemo(() => ongoingEffectSummaries(board.board, SEAT_TO_ID, words), [board, words]);
@@ -301,9 +301,9 @@ export const ReplayProvider: React.FC<ReplayProviderProps> = ({
         // Glow what the step was about: the entities its blocks name, or the ones that changed.
         const named = blocks.flatMap((b) => [b.src, ...(b.targets ?? [])]).filter((k) => k !== undefined).map(String);
         const highlight = new Set((named.length ? named : changedKeys(changes, board)).filter((k) => Object.prototype.hasOwnProperty.call(board.board.entities, k)));
+        // The attack arrows are the board's own (`g.attacker`, `g.defender`): the adapter reads them.
         const opts: AdaptOptions = {
             highlight,
-            attack: attackOfStep(blocks),
             lastPlayedCard: lastPlayedByStep[index],
             effectNotes,
         };

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isLegacyPilotFile, openReplay, viewOf } from '../swupgnOpen';
 import { LEGACY_MESSAGE, ReplayRefusedError, replayErrorMessage } from '../replayRefusal';
+import { editedVectorText } from './files';
 import { vectorText } from './vectors';
 
 const refusal = async (text: string): Promise<ReplayRefusedError> => {
@@ -68,5 +69,22 @@ describe('openReplay', () => {
         const head = text.slice(0, text.indexOf('%%% RECORDS'));
         const err = await refusal(`${head}%%% RECORDS\n`);
         expect(err.reason).toBe('no-steps');
+    });
+});
+
+describe('a block field value the installed reader does not know', () => {
+    const DEFEAT = '{"t":"block","id":22,"kind":"defeat","p":1,"src":6,"targets":[12],"parent":20}';
+
+    it('opens a file whose `how` is one the kind\'s contract gives', async () => {
+        const o = await openReplay(editedVectorText('tiny.full', [[DEFEAT, DEFEAT.replace('}', ',"how":"unique"}')]]));
+        expect(o.timeline.length).toBeGreaterThan(0);
+    });
+
+    it('refuses a file whose `how` the contract does not give: the validator calls it block-fields ([V-16])', async () => {
+        // The wording accepts any value (swupgnBlockWords). The file does not get that far: a
+        // value registered after the SDK tarball was packed is refused until the tarball is updated.
+        const err = await refusal(editedVectorText('tiny.full', [[DEFEAT, DEFEAT.replace('}', ',"how":"sacrificed"}')]]));
+        expect(err.reason).toBe('invalid');
+        expect(err.code).toBe('block-fields');
     });
 });
