@@ -15,7 +15,8 @@ import {
     IChatObject, 
     IChatMessageContent, 
     IPlayerChatMessageArray,
-    ChatObjectType
+    ChatObjectType,
+    isRedactedMessage,
 } from './ChatTypes';
 import { useGame } from '@/app/_contexts/Game.context';
 import ChatCard from './ChatCard';
@@ -270,6 +271,9 @@ const Chat: React.FC<IChatProps> = ({
                 </Box>
             );
         }
+        if (isRedactedMessage(message)) {
+            return null;
+        }
         if ('alert' in message) {
             return formatSystemMessage(message.alert.message, index, true, message.alert.type);
         }
@@ -337,9 +341,11 @@ const Chat: React.FC<IChatProps> = ({
         setUnreadStartIndex(null);
     };
 
+    // A redacted message shows nothing, so it is not counted as new
     const unreadMessageCount = unreadStartIndex === null
         ? 0
-        : Math.max(0, chatHistory.length - unreadStartIndex);
+        : Math.max(0, chatHistory.length - unreadStartIndex)
+            - chatHistory.slice(unreadStartIndex).filter((entry) => isRedactedMessage(entry?.message)).length;
     const newMessagesDividerIndex = unreadDividerIndex ?? (unreadMessageCount > 0 ? unreadStartIndex : null);
 
     useLayoutEffect(() => {

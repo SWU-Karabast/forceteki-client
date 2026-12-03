@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import SpectatorIndicator from './SpectatorIndicator';
+import PrivateChatNotice from './PrivateChatNotice';
 
 // ----------------Styles----------------//
 const styles = {
@@ -8,7 +9,8 @@ const styles = {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'flex-start',
-        gap: '0.75em',
+        flexWrap: 'wrap',
+        gap: '0.4em 0.75em',
         px: { xs: '0.25rem', md: '0.5em' },
         pt: '0.4em',
         fontSize: { xs: '0.8rem', md: '0.75rem' },
@@ -26,10 +28,11 @@ const styles = {
     },
 };
 
-/** A thin row under the chat input for game status, such as how many people are watching. */
+/** A thin row under the chat input for game status: how many people are watching, and that they can't see the chat. */
 const ChatStatusBar: React.FC = () => (
     <Box sx={styles.bar}>
         <SpectatorIndicator />
+        <PrivateChatNotice />
     </Box>
 );
 

@@ -17,5 +17,6 @@ window.matchMedia ??= (query: string) => ({
     removeEventListener: () => {},
     dispatchEvent: () => false,
 });
+Element.prototype.scrollTo ??= () => {};
 
 afterEach(cleanup);

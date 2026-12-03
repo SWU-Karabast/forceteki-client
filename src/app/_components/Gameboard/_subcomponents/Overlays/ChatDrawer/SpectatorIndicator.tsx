@@ -16,7 +16,26 @@ export const spectatorIndicatorTooltip = (count: number, isSpectator: boolean) =
     if (isSpectator) {
         return count <= 1 ? 'You are the only one watching.' : `${count} people are watching, including you.`;
     }
-    return `${peopleWatching(count)} Spectators can't see your name or your hand.`;
+    return `${peopleWatching(count)} Spectators can't see your name, your hand or your chat with your opponent.`;
+};
+
+/**
+ * The spectator summary when the status bar should show it, else null: once anyone is watching, and to players at 0
+ * when the lobby allows spectating, so they know people could watch.
+ */
+export const useShownSpectatorSummary = (): ISpectatorSummary | null => {
+    const { gameState, lobbyState, isSpectator } = useGame();
+    const summary: ISpectatorSummary | undefined = gameState?.spectatorSummary;
+
+    if (!summary) {
+        return null;
+    }
+
+    const spectatingAllowed = lobbyState?.settings?.allowSpectators === true;
+    if (summary.count === 0 && (isSpectator || !spectatingAllowed)) {
+        return null;
+    }
+    return summary;
 };
 
 // ----------------Styles----------------//
@@ -45,20 +64,12 @@ const styles = {
     },
 };
 
-/**
- * How many people are watching, for players and spectators. Shown once anyone is watching, and to
- * players at 0 when the lobby allows spectating, so they know people could watch.
- */
+/** How many people are watching, for players and spectators, when {@link useShownSpectatorSummary} shows it. */
 const SpectatorIndicator: React.FC = () => {
-    const { gameState, lobbyState, isSpectator } = useGame();
-    const summary: ISpectatorSummary | undefined = gameState?.spectatorSummary;
+    const { isSpectator } = useGame();
+    const summary = useShownSpectatorSummary();
 
     if (!summary) {
-        return null;
-    }
-
-    const spectatingAllowed = lobbyState?.settings?.allowSpectators === true;
-    if (summary.count === 0 && (isSpectator || !spectatingAllowed)) {
         return null;
     }
 
