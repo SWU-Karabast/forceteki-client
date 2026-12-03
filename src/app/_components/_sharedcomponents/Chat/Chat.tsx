@@ -56,6 +56,15 @@ const Chat: React.FC<IChatProps> = ({
     });
 
     const getChatDisabledInfo = (): IChatDisabledInfo => {
+        // Spectators never chat, and the server leaves the players' chat out of what they are sent
+        if (isSpectator) {
+            return {
+                reason: ChatDisabledReason.Spectator,
+                message: 'Spectators can\'t send chats and can\'t see player chat messages',
+                borderColor: 'rgba(255, 255, 255, 0.4)'
+            };
+        }
+
         // Always allow chat for private lobbies
         if (isPrivateLobby) {
             return { reason: ChatDisabledReason.None, message: '', borderColor: '' };
@@ -599,7 +608,7 @@ const Chat: React.FC<IChatProps> = ({
                         }}
                     />
                 )}
-                {!shouldShowChatInput && !isSpectator &&(
+                {!shouldShowChatInput && (
                     <Typography sx={styles.chatDisabled(chatDisabledInfo.borderColor)}>
                         {chatDisabledInfo.message}
                     </Typography>

@@ -3,7 +3,6 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Board from '@/app/_components/Gameboard/Board/Board';
 import SpectatorIndicator from '@/app/_components/Gameboard/_subcomponents/Overlays/ChatDrawer/SpectatorIndicator';
-import ChatStatusBar from '@/app/_components/Gameboard/_subcomponents/Overlays/ChatDrawer/ChatStatusBar';
 import { findCard, leadersByPlayer, leadersOnBoard, loadRenderCapture, renderGameState, unitsInPlay, withSpectatorSummary } from '../../helpers/gameState';
 
 describe('The mirrored board, seen by player1', () => {
@@ -80,39 +79,6 @@ describe('The mirrored board, seen by player1', () => {
             receive(withSpectatorSummary(state, 4));
 
             expect(screen.getByLabelText(/^4 people are watching\./).querySelector('[data-spectator-count]')?.textContent).toBe('4');
-        });
-    });
-
-    describe('the private chat notice', () => {
-        const spectatingAllowed = { settings: { allowSpectators: true } };
-        const spectatingOff = { settings: { allowSpectators: false } };
-
-        it('tells the player that spectators can\'t see the chat, beside the count', () => {
-            const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 2);
-            renderGameState(<ChatStatusBar />, state, 'player1', { lobbyState: spectatingAllowed });
-
-            expect(screen.getByText('Spectators can\'t see this chat')).toBeTruthy();
-            expect(screen.getByLabelText(/^2 people are watching\./)).toBeTruthy();
-        });
-
-        it('shows at 0 when the lobby allows spectating, as the count does', () => {
-            const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 0);
-            renderGameState(<ChatStatusBar />, state, 'player1', { lobbyState: spectatingAllowed });
-
-            expect(screen.getByText('Spectators can\'t see this chat')).toBeTruthy();
-        });
-
-        it('is hidden with the count at 0 when the lobby does not allow spectating', () => {
-            const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 0);
-            renderGameState(<ChatStatusBar />, state, 'player1', { lobbyState: spectatingOff });
-
-            expect(screen.queryByText('Spectators can\'t see this chat')).toBeNull();
-        });
-
-        it('is hidden when the server sends no spectator summary', () => {
-            renderGameState(<ChatStatusBar />, loadRenderCapture('board', 'player1'), 'player1', { lobbyState: spectatingAllowed });
-
-            expect(screen.queryByText('Spectators can\'t see this chat')).toBeNull();
         });
     });
 });

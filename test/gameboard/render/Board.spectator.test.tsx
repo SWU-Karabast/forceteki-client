@@ -3,7 +3,6 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Board from '@/app/_components/Gameboard/Board/Board';
 import SpectatorIndicator from '@/app/_components/Gameboard/_subcomponents/Overlays/ChatDrawer/SpectatorIndicator';
-import ChatStatusBar from '@/app/_components/Gameboard/_subcomponents/Overlays/ChatDrawer/ChatStatusBar';
 import { findCard, leadersByPlayer, leadersOnBoard, loadRenderCapture, renderGameState, unitsInPlay, withSpectatorSummary } from '../../helpers/gameState';
 
 describe('The mirrored board, seen by a spectator', () => {
@@ -47,13 +46,5 @@ describe('The mirrored board, seen by a spectator', () => {
 
             expect(screen.queryByLabelText(/watching/)).toBeNull();
         });
-    });
-
-    it('does not show the players\' private chat notice to a spectator', () => {
-        const state = withSpectatorSummary(loadRenderCapture('board', 'spectator'), 3);
-        renderGameState(<ChatStatusBar />, state, 'spectator', { lobbyState: { settings: { allowSpectators: true } } });
-
-        expect(screen.getByLabelText('3 people are watching, including you.')).toBeTruthy();
-        expect(screen.queryByText('Spectators can\'t see this chat')).toBeNull();
     });
 });
