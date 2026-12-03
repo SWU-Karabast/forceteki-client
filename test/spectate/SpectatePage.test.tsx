@@ -8,7 +8,7 @@ import { loadPreferencesFromLocalStorage } from '@/app/_utils/ServerAndLocalStor
 const page = vi.hoisted(() => ({
     lobbyId: 'lobby-1',
     userContext: { user: null as IUser | null, isLoading: true },
-    router: { push: vi.fn() },
+    router: { push: vi.fn(), replace: vi.fn() },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -53,13 +53,14 @@ describe('The spectate page', () => {
         vi.unstubAllGlobals();
     });
 
-    it('asks the server once to spectate the game, then opens it', async () => {
+    it('asks the server once to spectate the game, then opens it in place of this page', async () => {
         const fetchMock = serverAnswering(200, { success: true });
         vi.stubGlobal('fetch', fetchMock);
 
         renderPage();
 
-        await waitFor(() => expect(page.router.push).toHaveBeenCalledWith('/GameBoard?spectator=true'));
+        await waitFor(() => expect(page.router.replace).toHaveBeenCalledWith('/GameBoard?spectator=true'));
+        expect(page.router.push, 'going back from the game must not open this page again').not.toHaveBeenCalled();
         expect(requestBodies(fetchMock)).toEqual([{ gameId: 'lobby-1', user: { id: 'spectator-id', username: 'Spectator' } }]);
     });
 
@@ -76,7 +77,7 @@ describe('The spectate page', () => {
         page.userContext = { user: signedInUser(), isLoading: false };
         rerender();
 
-        await waitFor(() => expect(page.router.push).toHaveBeenCalled());
+        await waitFor(() => expect(page.router.replace).toHaveBeenCalled());
         expect(requestBodies(fetchMock)).toEqual([{ gameId: 'lobby-1', user: { id: 'spectator-id', username: 'Spectator' } }]);
     });
 
@@ -101,6 +102,7 @@ describe('The spectate page', () => {
 
         expect(await screen.findByText(message)).toBeTruthy();
         expect(screen.getByText('Unable to Spectate')).toBeTruthy();
+        expect(page.router.replace).not.toHaveBeenCalled();
         expect(page.router.push).not.toHaveBeenCalled();
     });
 });

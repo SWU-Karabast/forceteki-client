@@ -50,8 +50,9 @@ const SpectatePage = () => {
                 const data = await response.json();
 
                 if (data.success) {
-                    // Navigate to the game as a spectator
-                    router.push('/GameBoard?spectator=true');
+                    // Navigate to the game as a spectator, in place of this page, so going back from the game does not
+                    // open this page again and ask the server again
+                    router.replace('/GameBoard?spectator=true');
                 } else {
                     setError(data.message || 'Failed to join as spectator');
                     setIsLoading(false);
