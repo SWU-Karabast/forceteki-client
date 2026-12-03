@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Box, Button, Typography, CircularProgress } from '@mui/material';
 import { useUser } from '@/app/_contexts/User.context';
@@ -9,20 +9,31 @@ import { s3ImageURL } from '@/app/_utils/s3Utils';
 const SpectatePage = () => {
     const searchParams = useSearchParams();
     const router = useRouter();
-    const { user } = useUser();
+    const { user, isLoading: isUserLoading } = useUser();
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+
+    // The lobby this page has asked to spectate. The server counts every request it allows toward how many games the
+    // user may start spectating, so the page asks once per lobby, however often the effect below runs: React runs it
+    // twice in development, and it runs again whenever the user object changes.
+    const requestedLobbyId = useRef<string | null>(null);
 
     const lobbyId = searchParams.get('lobbyId');
 
     useEffect(() => {
-        const joinAsSpectator = async () => {
-            if (!lobbyId) {
-                setError('No lobby ID provided');
-                setIsLoading(false);
-                return;
-            }
+        if (!lobbyId) {
+            setError('No lobby ID provided');
+            setIsLoading(false);
+            return;
+        }
 
+        // wait until it is known who the user is, so that the one request is made as them
+        if (isUserLoading || requestedLobbyId.current === lobbyId) {
+            return;
+        }
+        requestedLobbyId.current = lobbyId;
+
+        const joinAsSpectator = async () => {
             try {
                 const response = await fetch(`${process.env.NEXT_PUBLIC_ROOT_URL}/api/spectate-game`, {
                     method: 'POST',
@@ -39,8 +50,9 @@ const SpectatePage = () => {
                 const data = await response.json();
 
                 if (data.success) {
-                    // Navigate to the game as a spectator
-                    router.push('/GameBoard?spectator=true');
+                    // Navigate to the game as a spectator, in place of this page, so going back from the game does not
+                    // open this page again and ask the server again
+                    router.replace('/GameBoard?spectator=true');
                 } else {
                     setError(data.message || 'Failed to join as spectator');
                     setIsLoading(false);
@@ -53,7 +65,7 @@ const SpectatePage = () => {
         };
 
         joinAsSpectator();
-    }, [lobbyId, user, router]);
+    }, [lobbyId, user, isUserLoading, router]);
 
     const styles = {
         container: {
