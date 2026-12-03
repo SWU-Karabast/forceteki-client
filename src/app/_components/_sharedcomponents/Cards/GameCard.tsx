@@ -557,8 +557,10 @@ const GameCard: React.FC<IGameCardProps> = ({
             height: '24%',
         },
     }
+    // A prompt's or the lobby's copy of a card has no uuid, so a uuid finds one node: the card where it lies (the
+    // board tests' findCard, the replay animator's hand and board rects).
     return (
-        <Box sx={[styles.cardContainer, highlightSx]} data-card-uuid={card.uuid}>
+        <Box sx={[styles.cardContainer, highlightSx]} data-card-uuid={cardStyle === CardStyle.InPlay || cardStyle === CardStyle.Plain ? card.uuid : undefined}>
             {cardStyle === CardStyle.InPlay && card.clonedCardId && (
                 <Box
                     sx={styles.cloneIcon}

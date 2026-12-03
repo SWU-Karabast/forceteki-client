@@ -23,6 +23,7 @@ import { useDistributionPrompt, IDistributionPromptData } from '@/app/_hooks/use
 import { useSoundHandler } from '@/app/_hooks/useSoundHandler';
 import { IStatsNotification } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 import { hasSelectedCards } from '../_utils/gameStateHelpers';
+import { getInitiativePlayerChoice } from '@/app/_components/Gameboard/_subcomponents/InitiativePlayerChoice';
 import { useGameMessages, IMessageDelta, IMessageRetransmit } from '@/app/_hooks/useGameMessages';
 import { IChatEntry } from '@/app/_components/_sharedcomponents/Chat/ChatTypes';
 import { ReplayContext } from '@/app/_contexts/ReplayContextCore';
@@ -30,7 +31,7 @@ import { useErrorScreen } from '@/app/_contexts/ErrorScreen.context';
 import { IOngoingEffectSummary } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
 import { emitLobby } from '@/app/_utils/gameLogRequest';
 
-interface IGameContextType {
+export interface IGameContextType {
     gameState: any;
     gameMessages: IChatEntry[];
     lobbyState: any;
@@ -74,14 +75,15 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     const [lastQueueHeartbeat, setLastQueueHeartbeat] = useState(Date.now());
     const [queueMatchmakingStatus, setQueueMatchmakingStatus] = useState<IQueueMatchmakingStatus | null>(null);
     const [connectedPlayer, setConnectedPlayer] = useState<string>('');
-    const [hoveredChatCardId, setHoveredCardId] = useState<string | null>(null);
     const { showErrorScreen } = useErrorScreen();
     const { openPopup, clearPopups, prunePromptStatePopups } = usePopup();
     const { user, anonymousUserId } = useUser();
     const [isSpectator, setIsSpectator] = useState<boolean>(false);
     const searchParams = useSearchParams();
     const router = useRouter();
-    const { distributionPromptData, setDistributionPrompt, clearDistributionPrompt, initDistributionPrompt } = useDistributionPrompt();
+    // owned here because each prompt state starts or clears it as it arrives; GameStateProvider reads and fills it in
+    const distributionPrompt = useDistributionPrompt();
+    const { clearDistributionPrompt, initDistributionPrompt } = distributionPrompt;
     const { data: session, status } = useSession();
     const { messages: gameMessages, processMessageDeltas, processMessageRetransmit, resetMessages } = useGameMessages();
 
@@ -115,12 +117,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         }
         return zones
     }
-
-    const ongoingEffects: IOngoingEffectSummary[] = React.useMemo(
-        () => gameState?.ongoingEffects ?? [],
-        [gameState?.ongoingEffects],
-    );
-
 
     const handleGameStatePopups = (gameState: any, connectedPlayerId: string, isSpectatorMode: boolean) => {
         if (!connectedPlayerId || isSpectatorMode) return;
@@ -157,7 +153,8 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
                     uuid: promptUuid,
                     title: menuTitle,
                     description: promptDescription,
-                    buttons,
+                    buttons: buttons.filter((button: PopupButton) => button.sourceCard),
+                    footerButtons: buttons.filter((button: PopupButton) => !button.sourceCard),
                     source: PopupSource.PromptState
                 });
             }
@@ -209,12 +206,21 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
                 });
             }
             else if (buttons.length > 0 && menuTitle && promptUuid && !selectCardMode) {
-                const promptPopupType = promptType === 'triggerWindow' ? 'actionTrigger' : 'default';
-                return openPopup(promptPopupType, {
+                if (promptType === 'triggerWindow') {
+                    return openPopup('actionTrigger', {
+                        uuid: promptUuid,
+                        title: menuTitle,
+                        buttons,
+                        source: PopupSource.PromptState
+                    });
+                }
+                return openPopup('default', {
                     uuid: promptUuid,
                     title: menuTitle,
                     buttons,
-                    source: PopupSource.PromptState
+                    source: PopupSource.PromptState,
+                    // in the mulligan, the player without the initiative is shown what the player with it has chosen
+                    initiativePlayerChoice: getInitiativePlayerChoice(promptState),
                 });
             }
             else if (promptType === 'number' && selectNumber && menuTitle && promptUuid && !selectCardMode) {
@@ -309,10 +315,16 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         const isSpectatorMode = spectatorParam === 'true';
         setIsSpectator(isSpectatorMode);
         const token = session?.jwtToken;
+        // a signed-in session (the local dev users included) is identified by its token alone; only anonymous users send an id
+        const identityHint = token
+            ? null
+            : user
+                ? { id: user.id, username: user.username }
+                : { username: 'anonymous '+anonymousUserId?.substring(0,6), id: anonymousUserId };
         const newSocket = io(`${process.env.NEXT_PUBLIC_ROOT_URL}`, {
             path: '/ws',
             query: {
-                user: JSON.stringify(user ? user : { username: 'anonymous '+anonymousUserId?.substring(0,6), id: anonymousUserId }),
+                ...(identityHint ? { user: JSON.stringify(identityHint) } : {}),
                 lobby: JSON.stringify({ lobbyId:lobbyId ? lobbyId : null }),
                 spectator: isSpectatorMode ? 'true' : 'false'
             },
@@ -340,25 +352,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         newSocket.on('matchmakingFailed', (error: any) => {
             console.error('Matchmaking failed with error, requeueing:', error);
             resetStates();
-        });
-
-        newSocket.on('inactiveDisconnect', () => {
-            // The server removes the user from the lobby on an inactivity disconnect,
-            // so there is nothing to rejoin - returning home is the only way forward.
-            showErrorScreen({
-                title: 'Disconnected due to inactivity',
-                message: 'You were removed from the game because there was no activity for a while. The game has gone on without you.',
-                actions: (dismiss) => [{
-                    label: 'Return to main menu',
-                    variant: 'concede',
-                    onClick: () => {
-                        dismiss();
-                        resetStates();
-                        router.push('/');
-                    },
-                }],
-            });
-            newSocket.disconnect();
         });
 
         newSocket.on('disconnect', () => {
@@ -466,12 +459,8 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         socket?.emit(message, ...args);
     };
 
-    const sendGameMessage = (args: any[]) => {
-        if (args[0] === 'statefulPromptResults') {
-            args = [args[0], distributionPromptData, args[2]]
-            clearDistributionPrompt();
-        }
-
+    // GameStateProvider fills in a stateful prompt's distribution before this sends it
+    const emitGameMessage = (args: any[]) => {
         const typeOfMessage = args[0];
         // We let the sound handler decide if this is a valid sound action
         try {
@@ -485,6 +474,107 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
     // With `timeoutMs`, the trailing ack always answers (see emitLobby).
     const sendLobbyMessage = (args: any[], timeoutMs?: number) => emitLobby(socket, args, timeoutMs);
+
+    const resetStates = () => {
+        setLobbyState(null);
+        setGameState(null);
+        setQueueMatchmakingStatus(null);
+        resetMessages();
+    }
+
+    return (
+        <GameStateProvider
+            gameState={gameState}
+            lobbyState={lobbyState}
+            gameMessages={gameMessages}
+            connectedPlayer={connectedPlayer}
+            isSpectator={isSpectator}
+            emitGameMessage={emitGameMessage}
+            distributionPrompt={distributionPrompt}
+            connection={{
+                bugReportState,
+                playerReportState,
+                statsSubmitNotification,
+                sendMessage,
+                sendLobbyMessage,
+                resetStates,
+                lastQueueHeartbeat,
+                queueMatchmakingStatus,
+                createNewSocket,
+            }}
+        >
+            {children}
+        </GameStateProvider>
+    );
+};
+
+/** What only a live connection to the server provides. */
+type IGameConnection = Pick<IGameContextType,
+    'bugReportState' | 'playerReportState' | 'statsSubmitNotification' | 'sendMessage' | 'sendLobbyMessage'
+    | 'resetStates' | 'lastQueueHeartbeat' | 'queueMatchmakingStatus' | 'createNewSocket'>;
+
+const NoConnection: IGameConnection = {
+    bugReportState: null,
+    playerReportState: null,
+    statsSubmitNotification: null,
+    sendMessage: () => {},
+    sendLobbyMessage: () => {},
+    resetStates: () => {},
+    lastQueueHeartbeat: 0,
+    queueMatchmakingStatus: null,
+    createNewSocket: () => undefined,
+};
+
+interface IGameStateProviderProps {
+    gameState: any;
+    lobbyState?: any;
+    gameMessages?: IChatEntry[];
+    connectedPlayer: string;
+    isSpectator?: boolean;
+
+    /** Sends a message on the `game` socket event, as is: the distribution is already filled in. */
+    emitGameMessage: (args: any[]) => void;
+
+    /** GameProvider's, which incoming prompt states start and clear; without one, the provider keeps its own. */
+    distributionPrompt?: ReturnType<typeof useDistributionPrompt>;
+
+    /** Without a connection, its parts do nothing (see {@link NoConnection}). */
+    connection?: Partial<IGameConnection>;
+    children: ReactNode;
+}
+
+/**
+ * Provides the game context for a given game state, with no socket: what the board reads and how
+ * its clicks are sent. GameProvider renders it with the live state; tests and tools render it with
+ * a state of their own.
+ */
+export const GameStateProvider = ({
+    gameState,
+    lobbyState = null,
+    gameMessages = [],
+    connectedPlayer,
+    isSpectator = false,
+    emitGameMessage,
+    distributionPrompt,
+    connection,
+    children,
+}: IGameStateProviderProps) => {
+    const [hoveredChatCardId, setHoveredCardId] = useState<string | null>(null);
+    const ownDistributionPrompt = useDistributionPrompt();
+    const { distributionPromptData, setDistributionPrompt, clearDistributionPrompt } = distributionPrompt ?? ownDistributionPrompt;
+
+    const ongoingEffects: IOngoingEffectSummary[] = React.useMemo(
+        () => gameState?.ongoingEffects ?? [],
+        [gameState?.ongoingEffects],
+    );
+
+    const sendGameMessage = (args: any[]) => {
+        if (args[0] === 'statefulPromptResults') {
+            args = [args[0], distributionPromptData, args[2]]
+            clearDistributionPrompt();
+        }
+        emitGameMessage(args);
+    };
 
     const getOpponent = (player: string) => {
         if (gameState) {
@@ -511,13 +601,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         return false; // Default to false if we can't determine
     }
 
-    const resetStates = () => {
-        setLobbyState(null);
-        setGameState(null);
-        setQueueMatchmakingStatus(null);
-        resetMessages();
-    }
-
     const getConnectedPlayerPrompt = () => {
         if (!gameState) return '';
         return gameState.players[connectedPlayer]?.promptState;
@@ -533,27 +616,20 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     return (
         <GameContext.Provider
             value={{
+                ...NoConnection,
+                ...connection,
                 gameState,
                 gameMessages,
                 lobbyState,
-                bugReportState,
-                playerReportState,
-                statsSubmitNotification,
                 sendGameMessage,
-                sendMessage,
                 connectedPlayer,
                 getOpponent,
-                sendLobbyMessage,
-                resetStates,
                 getConnectedPlayerPrompt,
                 updateDistributionPrompt,
                 distributionPromptData,
                 isSpectator,
-                lastQueueHeartbeat,
-                queueMatchmakingStatus,
                 isAnonymousPlayer,
                 hasChatDisabled,
-                createNewSocket,
                 gameIsEnded,
                 ongoingEffects,
                 hoveredChatCard: {
@@ -636,7 +712,7 @@ export const useGame = () => {
     // No GameProvider AND no ReplayContext — this is genuine misuse. Fail loudly
     // rather than silently returning a no-op fallback (which would turn every
     // consumer into a dead, click-swallowing spectator view).
-    throw new Error('useGame must be used within a GameProvider (or a ReplayProvider for the replay viewer)');
+    throw new Error('useGame must be used within a GameProvider or GameStateProvider (or a ReplayProvider for the replay viewer)');
 };
 
 /**

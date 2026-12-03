@@ -1,5 +1,5 @@
 import React from 'react';
-import { Typography, Box } from '@mui/material';
+import { Typography, Box, useMediaQuery } from '@mui/material';
 import { debugBorder } from '@/app/_utils/debug';
 import UnitsBoard from '../_subcomponents/UnitsBoard';
 import { IBoardProps } from '@/app/_components/Gameboard/GameboardTypes';
@@ -10,6 +10,11 @@ import useScreenOrientation from '@/app/_utils/useScreenOrientation';
 import OngoingEffectsPanel from '@/app/_components/Gameboard/_subcomponents/PlayerTray/OngoingEffectsPanel';
 import RichText from '@/app/_components/_sharedcomponents/RichText/RichText';
 import { useTheme } from '@mui/material/styles';
+import BoardLeaders from '@/app/_components/Gameboard/_subcomponents/BoardLeaders';
+import ClaimCounterIndicators from '@/app/_components/Gameboard/_subcomponents/ClaimCounterIndicators';
+import InitiativePlayerChoiceIndicator from '@/app/_components/Gameboard/_subcomponents/InitiativePlayerChoiceIndicator';
+import { getInitiativePlayerChoice } from '@/app/_components/Gameboard/_subcomponents/InitiativePlayerChoice';
+import { SwuGameFormat } from '@/app/_constants/constants';
 
 const Board: React.FC<IBoardProps> = ({
     sidebarOpen,
@@ -26,19 +31,34 @@ const Board: React.FC<IBoardProps> = ({
     // live spectator always watches from seat 1; the replay viewer can swap to seat 2.
     const seatLabel = (id: string) => (id === playerIds[0] ? 'Player1' : 'Player2');
 
-    const playerLeader = gameState?.players[connectedPlayer].leaders?.[0];
+    const playerLeaders: ICardData[] = gameState?.players[connectedPlayer].leaders ?? [];
     let playerBase = gameState?.players[connectedPlayer].base;
-    const opponentLeader = gameState?.players[opponentId].leaders?.[0];
+    const opponentLeaders: ICardData[] = gameState?.players[opponentId].leaders ?? [];
     let opponentBase = gameState?.players[opponentId].base;
+    // Two full-size leaders double the middle column's width, which comes out of the arenas, so below desktopHD (and in
+    // portrait, where the column is a fixed 20%) the two leaders share the space of one card instead (see BoardLeaders).
+    const isNarrowLandscape = useMediaQuery(theme.breakpoints.down('desktopHD'));
+    const isCompactLeaders = isPortrait || isNarrowLandscape;
+    const isWideMiddleColumn = !isCompactLeaders && (playerLeaders.length > 1 || opponentLeaders.length > 1);
 
     const hasInitiative = gameState.players[connectedPlayer].hasInitiative;
     const initiativeClaimed = gameState.initiativeClaimed;
+    const isFauxSuns = gameState.format === SwuGameFormat.FauxSuns;
 
     const playerCapturedCards = gameState?.players[connectedPlayer].cardPiles['capturedZone'];
     const opponentCapturedCards = gameState?.players[opponentId].cardPiles['capturedZone'];
 
     const promptTitle = gameState?.players[connectedPlayer].promptState.promptTitle;
     const menuTitle = gameState?.players[connectedPlayer].promptState.menuTitle;
+    // in the mulligan and the resource steps, the player without the initiative is told what the player with it has chosen
+    const initiativePlayerChoice = getInitiativePlayerChoice(gameState?.players[connectedPlayer].promptState);
+    // that status is shown inside the prompt, as a second row under its text
+    const hasPromptStatus = !!menuTitle && !!initiativePlayerChoice;
+    // While the initiative player is still choosing their resource, the player is in effect waiting on them, so the prompt
+    // says that, drawn as a waiting prompt. Once they have chosen it is the player's own prompt again.
+    const waitingTitle = hasPromptStatus ? initiativePlayerChoice.waitingTitle : undefined;
+    const promptText = waitingTitle ?? menuTitle;
+    const isOwnPrompt = !!promptTitle && !waitingTitle;
 
     const attachCapturedCards = (
         card: ICardData,
@@ -107,7 +127,10 @@ const Board: React.FC<IBoardProps> = ({
             justifyContent: 'center',
             alignItems: 'center',
             position: 'relative',
-            width: isPortrait ? '20%' :
+            // two leaders side by side: twice the usual width, but capped by the viewport height. A pair with the name below
+            // it is taller than one leader, so without the cap the leaders and bases run into the prompt between the bases
+            // on short screens (from about 950px tall).
+            width: isPortrait ? '20%' : isWideMiddleColumn ? 'min(calc(2 * clamp(8rem, 20vh, 14rem)), calc(30vh + 2rem))' :
                 'clamp(8rem, 20vh, 14rem)',
             margin: 0,
 
@@ -136,8 +159,8 @@ const Board: React.FC<IBoardProps> = ({
             gap: 'clamp(1px, 1.0vh, 10px)',
             padding: isPortrait ? '0 .1rem' : '0 1rem',
         },
-        leaderBaseWrapper: {
-            width: '100%',
+        baseWrapper: {
+            width: isWideMiddleColumn ? '50%' : '100%',
             display: 'flex',
             justifyContent: 'center',
         },
@@ -284,9 +307,37 @@ const Board: React.FC<IBoardProps> = ({
             padding: '0.5rem',
             position: 'relative',
             borderRadius: '20px',
-            background: !menuTitle ? 'transparent' : promptTitle
+            background: !menuTitle ? 'transparent' : isOwnPrompt
                 ? 'radial-gradient(ellipse 90% 65% at center 55%, rgba(0, 123, 255, 1) 0%, rgba(0, 123, 255, 0.6) 60%, transparent 100%)'
                 : 'radial-gradient(ellipse 90% 65% at center 55%, rgba(220, 53, 69, 0.8) 0%, rgba(220, 53, 69, 0.4) 60%, transparent 100%)',
+            // With a status row the prompt is two rows in one bubble. Tighter line spacing and padding keep it about as
+            // tall as a prompt of one row, so it takes no more room between the bases.
+            ...(hasPromptStatus && {
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                lineHeight: 1.15,
+                padding: '0.2rem 0.75rem 0.3rem',
+            }),
+        },
+        promptStatus: {
+            display: 'flex',
+            justifyContent: 'center',
+            alignSelf: 'stretch',
+            position: 'relative',
+            fontSize: '0.66em',
+            marginTop: '0.15em',
+            paddingTop: '0.15em',
+            // a hairline between the prompt's text and its status row, fading out towards the ends
+            '&::before': {
+                content: '""',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: '1px',
+                background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55) 25%, rgba(255, 255, 255, 0.55) 75%, transparent)',
+            },
         },
         promptShadow: {
             position: 'absolute',
@@ -321,15 +372,12 @@ const Board: React.FC<IBoardProps> = ({
                 <Box sx={styles.middleColumnBorderRight} />
                 <Box sx={styles.middleColumnContent}>
                     <Box sx={styles.leaderBaseContainer}>
-                        <Box sx={styles.leaderBaseWrapper}>
-                            <LeaderBaseCard
-                                card={opponentLeader}
-                                cardStyle={LeaderBaseCardStyle.Leader}
-                                title={isSpectator ? seatLabel(opponentId) : titleOpponent}
-                                isLeader={true}
-                            />
-                        </Box>
-                        <Box sx={styles.leaderBaseWrapper}>
+                        <BoardLeaders
+                            leaders={opponentLeaders}
+                            title={isSpectator ? seatLabel(opponentId) : titleOpponent}
+                            isCompact={isCompactLeaders}
+                        />
+                        <Box sx={styles.baseWrapper}>
                             <LeaderBaseCard
                                 cardStyle={LeaderBaseCardStyle.Base}
                                 card={opponentBase}
@@ -340,12 +388,17 @@ const Board: React.FC<IBoardProps> = ({
                     </Box>
                     <Box sx={styles.centralPromptContainer}>
                         <Box sx={styles.promptStyle}>
-                            {menuTitle && <RichText text={menuTitle}/>}
+                            {menuTitle && <RichText text={promptText}/>}
+                            {hasPromptStatus && (
+                                <Box sx={styles.promptStatus}>
+                                    <InitiativePlayerChoiceIndicator choice={initiativePlayerChoice} />
+                                </Box>
+                            )}
                             <Box sx={styles.promptShadow}/>
                         </Box>
                     </Box>
                     <Box sx={styles.leaderBaseContainer}>
-                        <Box sx={styles.leaderBaseWrapper}>
+                        <Box sx={styles.baseWrapper}>
                             <LeaderBaseCard
                                 cardStyle={LeaderBaseCardStyle.Base}
                                 card={playerBase}
@@ -353,14 +406,11 @@ const Board: React.FC<IBoardProps> = ({
                                 upgrades={playerBase.upgrades || []}
                             />
                         </Box>
-                        <Box sx={styles.leaderBaseWrapper}>
-                            <LeaderBaseCard
-                                card={playerLeader}
-                                cardStyle={LeaderBaseCardStyle.Leader}
-                                title={isSpectator ? seatLabel(connectedPlayer) : titleCurrentPlayer}
-                                isLeader={true}
-                            />
-                        </Box>
+                        <BoardLeaders
+                            leaders={playerLeaders}
+                            title={isSpectator ? seatLabel(connectedPlayer) : titleCurrentPlayer}
+                            isCompact={isCompactLeaders}
+                        />
                     </Box>
                 </Box>
             </Box>
@@ -369,9 +419,13 @@ const Board: React.FC<IBoardProps> = ({
                     <Box sx={styles.rightColumnBorderLeft} />
                     <Box sx={styles.rightColumnBorderCenter} />
                     <Box sx={styles.rightColumnBorderRight} />
-                    <Box sx={styles.initiativeWrapper}>
-                        <Typography variant={'h4'}>Initiative</Typography>
-                    </Box>
+                    {isFauxSuns ? (
+                        <ClaimCounterIndicators playerId={connectedPlayer} opponentId={opponentId} />
+                    ) : (
+                        <Box sx={styles.initiativeWrapper}>
+                            <Typography variant={'h4'}>Initiative</Typography>
+                        </Box>
+                    )}
                 </Box>
                 <Box sx={styles.unitsLayer}>
                     <UnitsBoard

@@ -1,4 +1,5 @@
 import { ICardData } from '../Cards/CardTypes';
+import type { IInitiativePlayerChoice } from '@/app/_components/Gameboard/_subcomponents/InitiativePlayerChoice';
 
 export enum PopupSource {
     PromptState = 'promptstate',
@@ -25,6 +26,8 @@ export type PopupButton = {
     gained?: boolean;
     selected?: boolean;
     disabled?: boolean;
+    // why a disabled card button can't be chosen (e.g. "Already chosen"), shown as its badge
+    unavailableReason?: string;
     // display label rendered in place of `text` by richer prompt UIs (e.g. the ability name on an optional-trigger card button)
     label?: string;
     // number of similar triggers this button represents when several are grouped into one choice
@@ -51,6 +54,9 @@ export type DefaultPopup = {
     description?: string;
     buttons: PopupButton[];
     source: PopupSource;
+
+    /** In the mulligan, what the player with the initiative has chosen, shown to the player without it under the title. */
+    initiativePlayerChoice?: IInitiativePlayerChoice;
 };
 
 export type ActionTriggerPopup = {

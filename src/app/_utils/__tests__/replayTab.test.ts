@@ -1,9 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, type Mock } from 'vitest';
 import { openLoadingTab, showReplayInTab, type ReplayTab } from '../replayTab';
 
-const fakeTab = (): ReplayTab & { close: ReturnType<typeof vi.fn> } => ({
+const fakeTab = (): ReplayTab & { close: Mock<() => void> } => ({
     location: { href: '' },
-    close: vi.fn(),
+    close: vi.fn<() => void>(),
     opener: {},
     document: { title: '', body: { style: { cssText: '' }, textContent: '' } },
 });

@@ -30,6 +30,12 @@ export const CARD_IMAGE_CACHE_VERSION = 4;
 /** Invite link to the Karabast Discord. */
 export const DiscordInviteUrl = 'https://discord.gg/hKRaqHND4v';
 
+/** The player ticketing channel on the Karabast Discord. */
+export const PlayerTicketingChannelUrl = 'https://discord.com/channels/1220057752961814568/1417680409151410226/1418301240525193348';
+
+/** Discord's help article on verifying the email address of a Discord account. */
+export const DiscordVerifyEmailHelpUrl = 'https://support.discord.com/hc/en-us/articles/213219267-Resending-Verification-Email';
+
 export enum GamesToWinMode {
     BestOfOne = 'bestOfOne',
     BestOfThree = 'bestOfThree',
@@ -93,10 +99,10 @@ export interface IFormatModeConfig {
 }
 
 export const LobbyFormatConfigs: IFormatModeConfig[] = [
-    { format: SwuGameFormat.Premier, cardPools: [CardPool.Current, CardPool.NextSet], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
-    { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current, CardPool.NextSet], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
+    { format: SwuGameFormat.Premier, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
+    { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Open, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
-    { format: SwuGameFormat.Limited, cardPools: [CardPool.Current, CardPool.NextSet, CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
+    { format: SwuGameFormat.Limited, cardPools: [CardPool.Current, CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     ...(process.env.NODE_ENV === 'development'
         ? [{ format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] }]
         : []),
@@ -155,6 +161,26 @@ export enum ZoneName {
     OutsideTheGame = 'outsideTheGame',
     Resource = 'resource',
     SpaceArena = 'spaceArena',
+}
+
+/**
+ * In the regroup phase's resource step, what the opponent who has the initiative has chosen. The server sends it in the
+ * prompt state of the player without the initiative only, as `opponentResourceChoice`.
+ */
+export enum OpponentResourceChoice {
+    NotChosen = 'notChosen',
+    Resourced = 'resourced',
+    Passed = 'passed',
+}
+
+/**
+ * In the setup phase's mulligan, what the opponent who has the initiative has chosen. The server sends it in the prompt
+ * state of the player without the initiative only, as `opponentMulliganChoice`.
+ */
+export enum OpponentMulliganChoice {
+    NotChosen = 'notChosen',
+    Mulligan = 'mulligan',
+    Keep = 'keep',
 }
 
 export enum QuickUndoAvailableState {
