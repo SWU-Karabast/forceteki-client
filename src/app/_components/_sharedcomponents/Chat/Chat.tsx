@@ -353,8 +353,7 @@ const Chat: React.FC<IChatProps> = ({
     // A redacted message shows nothing, so it is not counted as new
     const unreadMessageCount = unreadStartIndex === null
         ? 0
-        : Math.max(0, chatHistory.length - unreadStartIndex)
-            - chatHistory.slice(unreadStartIndex).filter((entry) => isRedactedMessage(entry?.message)).length;
+        : chatHistory.slice(unreadStartIndex).filter((entry) => !isRedactedMessage(entry?.message)).length;
     const newMessagesDividerIndex = unreadDividerIndex ?? (unreadMessageCount > 0 ? unreadStartIndex : null);
 
     useLayoutEffect(() => {
