@@ -15,7 +15,8 @@ import {
     IChatObject, 
     IChatMessageContent, 
     IPlayerChatMessageArray,
-    ChatObjectType
+    ChatObjectType,
+    isRedactedMessage,
 } from './ChatTypes';
 import { useGame } from '@/app/_contexts/Game.context';
 import ChatCard from './ChatCard';
@@ -55,6 +56,15 @@ const Chat: React.FC<IChatProps> = ({
     });
 
     const getChatDisabledInfo = (): IChatDisabledInfo => {
+        // Spectators never chat, and the server leaves the players' chat out of what they are sent
+        if (isSpectator) {
+            return {
+                reason: ChatDisabledReason.Spectator,
+                message: 'Spectators can\'t send chats and can\'t see player chat messages',
+                borderColor: 'rgba(255, 255, 255, 0.4)'
+            };
+        }
+
         // Always allow chat for private lobbies
         if (isPrivateLobby) {
             return { reason: ChatDisabledReason.None, message: '', borderColor: '' };
@@ -270,6 +280,9 @@ const Chat: React.FC<IChatProps> = ({
                 </Box>
             );
         }
+        if (isRedactedMessage(message)) {
+            return null;
+        }
         if ('alert' in message) {
             return formatSystemMessage(message.alert.message, index, true, message.alert.type);
         }
@@ -337,9 +350,10 @@ const Chat: React.FC<IChatProps> = ({
         setUnreadStartIndex(null);
     };
 
+    // A redacted message shows nothing, so it is not counted as new
     const unreadMessageCount = unreadStartIndex === null
         ? 0
-        : Math.max(0, chatHistory.length - unreadStartIndex);
+        : chatHistory.slice(unreadStartIndex).filter((entry) => !isRedactedMessage(entry?.message)).length;
     const newMessagesDividerIndex = unreadDividerIndex ?? (unreadMessageCount > 0 ? unreadStartIndex : null);
 
     useLayoutEffect(() => {
@@ -593,7 +607,7 @@ const Chat: React.FC<IChatProps> = ({
                         }}
                     />
                 )}
-                {!shouldShowChatInput && !isSpectator &&(
+                {!shouldShowChatInput && (
                     <Typography sx={styles.chatDisabled(chatDisabledInfo.borderColor)}>
                         {chatDisabledInfo.message}
                     </Typography>

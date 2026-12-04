@@ -14,7 +14,8 @@ export enum ChatDisabledReason {
     AnonymousOpponent = 'anonymousOpponent',
     UserMuted = 'userMuted',
     OpponentDisabledChat = 'opponentDisabledChat',
-    UserDisabledChat = 'userDisabledChat'
+    UserDisabledChat = 'userDisabledChat',
+    Spectator = 'spectator',
 }
 
 export interface IChatDisabledInfo {

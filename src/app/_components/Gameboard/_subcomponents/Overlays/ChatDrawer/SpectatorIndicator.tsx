@@ -16,7 +16,7 @@ export const spectatorIndicatorTooltip = (count: number, isSpectator: boolean) =
     if (isSpectator) {
         return count <= 1 ? 'You are the only one watching.' : `${count} people are watching, including you.`;
     }
-    return `${peopleWatching(count)} Spectators can't see your name or your hand.`;
+    return `${peopleWatching(count)} Spectators can't see your name, your hand or your chat with your opponent.`;
 };
 
 // ----------------Styles----------------//
