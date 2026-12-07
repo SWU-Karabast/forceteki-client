@@ -558,7 +558,7 @@ const Chat: React.FC<IChatProps> = ({
                 <Box ref={chatBoxRef} onScroll={handleChatScroll} sx={styles.chatBox}>
                     <Box sx={styles.chatMessageStack}>
                         {chatHistory && chatHistory.map((chatEntry: IChatEntry, index: number) => (
-                            <React.Fragment key={`${chatEntry.date}-${index}`}>
+                            <React.Fragment key={`${chatEntry?.date}-${index}`}>
                                 {newMessagesDividerIndex === index && (
                                     <Divider sx={styles.newMessagesDivider}>New messages</Divider>
                                 )}
