@@ -13,8 +13,18 @@ import React, {
 import { ServerApiService } from '@/app/_services/ServerApiService';
 import { IServerSettings } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 
-/** How often to re-check the server for settings changes. */
-const POLL_INTERVAL_MS = 20000;
+/**
+ * How often a visible page that shows the settings re-checks them. Starting, joining, queueing, rematching and
+ * requeueing check them first anyway (`checkGamesEnabledAsync`), so this only decides how soon a page nobody is
+ * using shows that maintenance was switched on.
+ */
+export const VISIBLE_POLL_INTERVAL_MS = 2 * 60 * 1000;
+
+/**
+ * An answer this recent is used as it is, so readers mounting together, or an action right after a check, share
+ * one request.
+ */
+export const FRESH_FOR_MS = 5000;
 
 /**
  * Consecutive failures tolerated before treating games as disabled. Two rather than one, so a
@@ -24,7 +34,23 @@ const FAILURES_BEFORE_DISABLING = 2;
 
 export const DEFAULT_MAINTENANCE_MESSAGE = 'Karabast is currently under maintenance. Be back soon!';
 
-interface IServerSettingsContext {
+interface IServerSettingsActions {
+
+    /** Fetches the settings now, whatever was fetched before; for after they are changed. */
+    refreshServerSettings: () => Promise<void>;
+
+    /**
+     * Whether games are enabled, from an answer no older than {@link FRESH_FOR_MS}. Call it before starting,
+     * joining, queueing, rematching or requeueing, and do nothing if it says no: the settings it fetches switch
+     * the page to its maintenance view.
+     */
+    checkGamesEnabledAsync: () => Promise<boolean>;
+
+    /** `action`, made to run only if {@link checkGamesEnabledAsync} says games are enabled; for a button's handler. */
+    ifGamesEnabled: (action: () => void) => () => Promise<void>;
+}
+
+interface IServerSettingsContext extends IServerSettingsActions {
 
     /**
      * Whether new games can be created. False until the server says otherwise, so a backend that has
@@ -42,58 +68,129 @@ interface IServerSettingsContext {
      * the client-side gate is presentation rather than enforcement.
      */
     hasLoaded: boolean;
-    refreshServerSettings: () => Promise<void>;
 }
 
-const ServerSettingsContext = createContext<IServerSettingsContext | undefined>(undefined);
+interface IServerSettingsProviderValue extends IServerSettingsContext {
 
+    /** Registers a component that shows the settings, and returns its unregistering. */
+    watch: () => () => void;
+}
+
+const ServerSettingsContext = createContext<IServerSettingsProviderValue | undefined>(undefined);
+
+/**
+ * Holds the server settings for the whole app, but fetches them only while a component that shows them is mounted
+ * and the tab is visible: once when the first one mounts or the tab is shown again, then every
+ * {@link VISIBLE_POLL_INTERVAL_MS}. A hidden tab, and a page that shows no settings, sends nothing.
+ */
 export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [settings, setSettings] = useState<IServerSettings | null>(null);
     const [hasLoaded, setHasLoaded] = useState(false);
+    const [watcherCount, setWatcherCount] = useState(0);
+    const settingsRef = useRef<IServerSettings | null>(null);
     const consecutiveFailures = useRef(0);
+    const lastAnsweredAt = useRef<number | null>(null);
+    const inFlight = useRef<Promise<void> | null>(null);
 
-    const refreshServerSettings = useCallback(async () => {
-        try {
-            const fetched = await ServerApiService.getServerSettingsAsync();
-            consecutiveFailures.current = 0;
-            setSettings(fetched);
-        } catch {
-            consecutiveFailures.current += 1;
-            if (consecutiveFailures.current >= FAILURES_BEFORE_DISABLING) {
-                setSettings(null);
+    const fetchSettingsAsync = useCallback(() => {
+        const request = (async () => {
+            try {
+                const fetched = await ServerApiService.getServerSettingsAsync();
+                consecutiveFailures.current = 0;
+                settingsRef.current = fetched;
+                setSettings(fetched);
+            } catch {
+                consecutiveFailures.current += 1;
+                if (consecutiveFailures.current >= FAILURES_BEFORE_DISABLING) {
+                    settingsRef.current = null;
+                    setSettings(null);
+                }
+            } finally {
+                lastAnsweredAt.current = Date.now();
+                setHasLoaded(true);
             }
-        } finally {
-            setHasLoaded(true);
-        }
+        })();
+        inFlight.current = request;
+        void request.finally(() => {
+            if (inFlight.current === request) {
+                inFlight.current = null;
+            }
+        });
+        return request;
     }, []);
 
+    /** Fetches unless a request is under way or the last answer is still fresh. */
+    const ensureFreshAsync = useCallback(async () => {
+        if (inFlight.current) {
+            return inFlight.current;
+        }
+        if (lastAnsweredAt.current !== null && Date.now() - lastAnsweredAt.current < FRESH_FOR_MS) {
+            return;
+        }
+        return fetchSettingsAsync();
+    }, [fetchSettingsAsync]);
+
+    const refreshServerSettings = useCallback(async () => {
+        // a request already under way may have left before the change being refreshed for
+        await inFlight.current;
+        await fetchSettingsAsync();
+    }, [fetchSettingsAsync]);
+
+    const checkGamesEnabledAsync = useCallback(async () => {
+        await ensureFreshAsync();
+        return settingsRef.current?.gamesEnabled ?? false;
+    }, [ensureFreshAsync]);
+
+    const ifGamesEnabled = useCallback((action: () => void) => async () => {
+        if (await checkGamesEnabledAsync()) {
+            action();
+        }
+    }, [checkGamesEnabledAsync]);
+
+    const watch = useCallback(() => {
+        setWatcherCount((count) => count + 1);
+        return () => setWatcherCount((count) => count - 1);
+    }, []);
+
+    const isWatched = watcherCount > 0;
+
     useEffect(() => {
-        let cancelled = false;
+        if (!isWatched) {
+            return;
+        }
 
-        const poll = async () => {
-            if (cancelled) return;
-            await refreshServerSettings();
+        let intervalId: ReturnType<typeof setInterval> | undefined;
+
+        const startPolling = () => {
+            void ensureFreshAsync();
+            intervalId ??= setInterval(() => void ensureFreshAsync(), VISIBLE_POLL_INTERVAL_MS);
         };
+        const stopPolling = () => {
+            clearInterval(intervalId);
+            intervalId = undefined;
+        };
+        const onVisibilityChange = () => (document.visibilityState === 'visible' ? startPolling() : stopPolling());
 
-        void poll();
-
-        // Deliberately runs for as long as the page is open. The home page's other pollers wind
-        // themselves down after ~10 minutes, which would leave an idle tab unaware that maintenance
-        // had been switched on. This endpoint is served from an in-memory cache, so polling is cheap.
-        const intervalId = setInterval(poll, POLL_INTERVAL_MS);
+        if (document.visibilityState === 'visible') {
+            startPolling();
+        }
+        document.addEventListener('visibilitychange', onVisibilityChange);
 
         return () => {
-            cancelled = true;
-            clearInterval(intervalId);
+            stopPolling();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [refreshServerSettings]);
+    }, [isWatched, ensureFreshAsync]);
 
-    const value = useMemo<IServerSettingsContext>(() => ({
+    const value = useMemo<IServerSettingsProviderValue>(() => ({
         gamesEnabled: settings?.gamesEnabled ?? false,
         maintenanceMessage: settings?.maintenanceMessage || DEFAULT_MAINTENANCE_MESSAGE,
         hasLoaded,
         refreshServerSettings,
-    }), [settings, hasLoaded, refreshServerSettings]);
+        checkGamesEnabledAsync,
+        ifGamesEnabled,
+        watch,
+    }), [settings, hasLoaded, refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled, watch]);
 
     return (
         <ServerSettingsContext.Provider value={value}>
@@ -102,10 +199,23 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
     );
 };
 
-export const useServerSettings = (): IServerSettingsContext => {
+const useServerSettingsContext = (): IServerSettingsProviderValue => {
     const context = useContext(ServerSettingsContext);
     if (!context) {
         throw new Error('useServerSettings must be used within a ServerSettingsProvider');
     }
     return context;
+};
+
+/** The server settings, for a component that shows them. Keeps them up to date while it is mounted and visible. */
+export const useServerSettings = (): IServerSettingsContext => {
+    const { watch, ...settings } = useServerSettingsContext();
+    useEffect(watch, [watch]);
+    return settings;
+};
+
+/** Checks and refreshes the settings, for a component that acts on them without showing them. Fetches nothing on its own. */
+export const useServerSettingsActions = (): IServerSettingsActions => {
+    const { refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled } = useServerSettingsContext();
+    return { refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled };
 };

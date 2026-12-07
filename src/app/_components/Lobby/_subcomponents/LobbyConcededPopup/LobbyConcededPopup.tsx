@@ -27,7 +27,7 @@ interface ILobbyConcededPopupProps {
 const LobbyConcededPopup: React.FC<ILobbyConcededPopupProps> = ({ gameType }) => {
     const router = useRouter();
     const { lobbyState, connectedPlayer, sendLobbyMessage, sendMessage, resetStates, isSpectator } = useGame();
-    const { gamesEnabled, hasLoaded } = useServerSettings();
+    const { gamesEnabled, hasLoaded, ifGamesEnabled } = useServerSettings();
 
     const isQuickMatch = gameType === MatchmakingType.Quick;
 
@@ -293,7 +293,7 @@ const LobbyConcededPopup: React.FC<ILobbyConcededPopupProps> = ({ gameType }) =>
                             <PreferenceButton
                                 variant={'standard'}
                                 text={newBo3ButtonText}
-                                buttonFnc={handleNewBo3RequestOrConfirm}
+                                buttonFnc={ifGamesEnabled(handleNewBo3RequestOrConfirm)}
                                 disabled={newBo3ButtonDisabled}
                             />
                             <Typography sx={styles.buttonDescription}>
@@ -312,7 +312,7 @@ const LobbyConcededPopup: React.FC<ILobbyConcededPopupProps> = ({ gameType }) =>
                             <PreferenceButton
                                 variant={'standard'}
                                 text={'Requeue'}
-                                buttonFnc={handleRequeue}
+                                buttonFnc={ifGamesEnabled(handleRequeue)}
                                 disabled={requeueDisabled}
                             />
                             <Typography sx={styles.buttonDescription}>

@@ -16,6 +16,7 @@ import StyledTextField from '../_styledcomponents/StyledTextField';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
+import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { fetchDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
 import {
     IDeckValidationFailures
@@ -95,6 +96,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
 }) => {
     const router = useRouter();
     const { user, isLoading: userLoading } = useUser();
+    const { checkGamesEnabledAsync, refreshServerSettings } = useServerSettingsActions();
     
     const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
@@ -179,6 +181,10 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
 
     // Handle Create Game Submission
     const handleJoinGameQueueActual = async (testDeckJson?: string) => {
+        // the settings this fetches switch the page to its maintenance view, so there is nothing else to show
+        if (!await checkGamesEnabledAsync()) {
+            return;
+        }
         setQueueState(true);
         // Get the deck link - either a development test deck, the selected favorite, SWU Stats deck, or direct input
         let userDeck = '';
@@ -270,6 +276,12 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             );
             const result = await response.json();
             if (!response.ok) {
+                if (response.status === 503) {
+                    // games were disabled since the check above; the refreshed settings show maintenance
+                    setQueueState(false);
+                    void refreshServerSettings();
+                    return;
+                }
                 const errors = result.errors || {};
                 if (response.status === 403) {
                     setQueueState(false)

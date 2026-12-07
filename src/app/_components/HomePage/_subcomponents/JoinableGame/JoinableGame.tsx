@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
+import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { useErrorScreen } from '@/app/_contexts/ErrorScreen.context';
 import { IJoinableGameProps } from '../../HomePageTypes';
 import { ISetCode } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
@@ -21,8 +22,13 @@ const JoinableGame: React.FC<IJoinableGameProps> = ({ lobby }) => {
     const router = useRouter();
     const { user } = useUser();
     const { showErrorScreen } = useErrorScreen();
+    const { checkGamesEnabledAsync, refreshServerSettings } = useServerSettingsActions();
 
     const joinLobby = async (lobbyId: string) => {
+        // the settings this fetches switch the page to its maintenance view, so there is nothing else to show
+        if (!await checkGamesEnabledAsync()) {
+            return;
+        }
         try {
             const payload = {
                 lobbyId: lobbyId,
@@ -38,6 +44,11 @@ const JoinableGame: React.FC<IJoinableGameProps> = ({ lobby }) => {
             });
 
             if (!response.ok) {
+                if (response.status === 503) {
+                    // games were disabled since the check above; the refreshed settings show maintenance
+                    void refreshServerSettings();
+                    return;
+                }
                 const errorData = await response.json();
                 console.error('Error joining lobby:', errorData.message);
                 showErrorScreen({
