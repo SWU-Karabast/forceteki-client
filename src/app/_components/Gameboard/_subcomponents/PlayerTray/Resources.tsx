@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Card, CardContent, Box, Typography } from '@mui/material';
 import Image from 'next/image';
 import { s3TokenImageURL } from '@/app/_utils/s3Utils';
@@ -10,6 +10,7 @@ import { PopupSource } from '@/app/_components/_sharedcomponents/Popup/Popup.typ
 import useScreenOrientation from '@/app/_utils/useScreenOrientation';
 import { keyframes } from '@mui/system';
 import { OpponentResourceChoice } from '@/app/_constants/constants';
+import { cardsRevealedForPlot, isPassedPlotCard, plotRevealTileSx, PlotRevealBadge, PlotRevealPreview } from './PlotReveal';
 
 const badgeAppear = keyframes`
     0% {
@@ -38,6 +39,20 @@ const Resources: React.FC<IResourcesProps> = ({
     // their count has not gone up yet. The player waiting on them is shown that it is about to.
     const opponentResourcePending = trayPlayer !== connectedPlayer &&
         gameState.players[connectedPlayer]?.promptState?.opponentResourceChoice === OpponentResourceChoice.Resourced;
+    // While a player has cards revealed to play using Plot, their resource count is marked for everyone watching
+    const plotCards = cardsRevealedForPlot(gameState, trayPlayer);
+    const anyPlotCardPending = plotCards.some((card) => !isPassedPlotCard(card));
+    // resting the pointer on the count previews the revealed cards (after a moment, so passing over it shows nothing).
+    // The pointer is tracked whether or not any card is revealed yet, so cards revealed while it rests there show too.
+    const [plotPreviewAnchor, setPlotPreviewAnchor] = useState<HTMLElement | null>(null);
+    const plotPreviewTimeout = useRef<number | undefined>(undefined);
+    const openPlotPreview = () => {
+        plotPreviewTimeout.current = window.setTimeout(() => setPlotPreviewAnchor(containerRef.current), 200);
+    };
+    const closePlotPreview = () => {
+        window.clearTimeout(plotPreviewTimeout.current);
+        setPlotPreviewAnchor(null);
+    };
 
     const handleResourceToggle = () => {
         const playerName = connectedPlayer != trayPlayer ? 'Your Opponent\'s' : 'Your';
@@ -78,6 +93,7 @@ const Resources: React.FC<IResourcesProps> = ({
             cursor: 'pointer',
             border: selectableResource ? '2px solid var(--selection-green)' : 'none',
             ...(!selectableResource && debugBorder('purple')),
+            ...(!selectableResource && plotCards.length > 0 && plotRevealTileSx(anyPlotCardPending)),
             '&:hover': {
                 background:
                     trayPlayer === connectedPlayer
@@ -169,7 +185,12 @@ const Resources: React.FC<IResourcesProps> = ({
         <Card
             ref={containerRef}
             sx={styles.cardStyle}
-            onClick={handleResourceToggle}
+            onClick={() => {
+                closePlotPreview();
+                handleResourceToggle();
+            }}
+            onMouseEnter={openPlotPreview}
+            onMouseLeave={closePlotPreview}
             elevation={0}
         >
             <Box sx={styles.resourceBorderRight} />
@@ -184,6 +205,12 @@ const Resources: React.FC<IResourcesProps> = ({
                     +1
                 </Box>
             )}
+            {plotCards.length > 0 && <PlotRevealBadge cards={plotCards} />}
+            <PlotRevealPreview
+                cards={plotCards}
+                anchorEl={plotPreviewAnchor}
+                placement={trayPlayer === connectedPlayer ? 'above' : 'below'}
+            />
 
             <CardContent sx={{ display: 'flex' }}>
                 <Box sx={styles.boxStyle}>

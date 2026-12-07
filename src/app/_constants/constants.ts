@@ -164,6 +164,19 @@ export enum ZoneName {
 }
 
 /**
+ * Where a resource revealed to be played using Plot stands. The server sends it as the card's `revealedForPlot`, and
+ * sends the card face up to everyone, from the reveal until the triggers of the leader's deploy are all done.
+ */
+export enum PlotRevealStatus {
+
+    /** Its controller has yet to play it or pass on it */
+    Pending = 'pending',
+
+    /** Its controller passed on it, or could not play it */
+    Passed = 'passed',
+}
+
+/**
  * In the regroup phase's resource step, what the opponent who has the initiative has chosen. The server sends it in the
  * prompt state of the player without the initiative only, as `opponentResourceChoice`.
  */
