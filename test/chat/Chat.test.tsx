@@ -1,9 +1,10 @@
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { act, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Chat from '@/app/_components/_sharedcomponents/Chat/Chat';
 import { IChatEntry, RedactedContent } from '@/app/_components/_sharedcomponents/Chat/ChatTypes';
 import { MatchmakingType } from '@/app/_constants/constants';
+import { IMessageDelta, useGameMessages } from '@/app/_hooks/useGameMessages';
 import { loadRenderCapture, Participant, renderGameState } from '../helpers/gameState';
 
 const spectatorNotice = 'Spectators can\'t send chats and can\'t see player chat messages';
@@ -58,4 +59,30 @@ describe('The game chat, seen by a player', () => {
         expect(screen.getByPlaceholderText('Chat')).toBeTruthy();
         expect(screen.queryByText(spectatorNotice)).toBeNull();
     });
+
+    it('shows a message the server is still resending as being fetched, and the messages around it as usual', () => {
+        // After a reload or a reconnect, the server sends a message past the ones the client has and resends the ones
+        // between. A game state that arrives before the resend leaves those entries undefined.
+        const messages = receiveMessages([
+            { newMessages: [{ date: '2026-12-07T19:20:05.000Z', message: ['Your opponent has left the game'] }], messageOffset: 1, totalMessages: 2 },
+            { newMessages: [], messageOffset: 2, totalMessages: 2 },
+        ]);
+        expect(messages[0]).toBeUndefined();
+
+        renderChat('player1', messages, privateLobby);
+
+        expect(screen.getByText('Fetching missing message...')).toBeTruthy();
+        expect(screen.getByText('Your opponent has left the game')).toBeTruthy();
+    });
 });
+
+/** The game messages the client holds after receiving each of `deltas`, as {@link useGameMessages} keeps them. */
+const receiveMessages = (deltas: IMessageDelta[]): IChatEntry[] => {
+    const { result } = renderHook(() => useGameMessages());
+    for (const delta of deltas) {
+        act(() => {
+            result.current.processMessageDeltas(delta);
+        });
+    }
+    return result.current.messages;
+};
