@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Alert, Box, Checkbox, Chip, FormControlLabel, Switch, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, Switch, Typography } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
+import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
 import ConfirmationDialog from '@/app/_components/_sharedcomponents/DeckPage/ConfirmationDialog';
 import {
     FeatureFlagUpdate,
@@ -21,8 +23,6 @@ interface IFeatureFlagCardProps {
     /** The server's message from the last change that failed, if any. */
     saveError?: string;
 
-    /** A player's username: null when they have no account, undefined while it is not known yet. */
-    usernameOf: (userId: string) => string | null | undefined;
     onChange: (updates: FeatureFlagUpdate) => void;
     onAddPlayer: (player: IPlayerSearchResult) => void;
 }
@@ -45,9 +45,12 @@ const describeAudience = (flag: IFeatureFlagState) => {
     return parts.length > 0 ? `On for ${parts.join(' and ')}` : 'Off for everyone';
 };
 
-const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, usernameOf, onChange, onAddPlayer }) => {
+const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, onChange, onAddPlayer }) => {
     const dateFormat = useDateFormat();
     const [confirmOpen, setConfirmOpen] = useState(false);
+
+    // the player found by the search, shown with an Add button so nobody is added by searching alone
+    const [playerToAdd, setPlayerToAdd] = useState<IPlayerSearchResult | null>(null);
 
     const hasAudience = flag.roles.length > 0 || flag.userIds.length > 0;
     const statusColor = flag.enabled ? '#7BD88F' : hasAudience ? '#7DB9E3' : '#F0B36A';
@@ -69,12 +72,9 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, use
         onChange({ userIds: flag.userIds.filter((id) => id !== userId) });
     };
 
-    const playerLabel = (userId: string) => {
-        const username = usernameOf(userId);
-        if (username === null) {
-            return `No account: ${userId.slice(0, 8)}…`;
-        }
-        return username ?? userId;
+    const addPlayer = (player: IPlayerSearchResult) => {
+        onAddPlayer(player);
+        setPlayerToAdd(null);
     };
 
     // ======================== STYLES ========================
@@ -188,19 +188,53 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, use
             color: '#B0B0B0',
             '&.Mui-checked': { color: '#2F7DB6' },
         },
-        playerChips: {
+        playerRow: {
             display: 'flex',
             flexWrap: 'wrap' as const,
-            gap: '0.5rem',
+            alignItems: 'center',
+            gap: '0.75rem',
+            p: '0.5rem 0.6rem',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
         },
-        playerChip: (hasAccount: boolean) => ({
-            color: hasAccount ? 'white' : '#F0B36A',
-            borderColor: hasAccount ? '#3A444A' : '#8A6A3E',
-            '& .MuiChip-deleteIcon': { color: '#B0B0B0' },
-        }),
+        rowName: {
+            flex: '1 1 200px',
+            minWidth: 0,
+        },
+        noAccountText: {
+            color: '#F0B36A',
+            fontSize: '0.85rem',
+        },
+        removeButton: {
+            color: '#B0B0B0',
+            '&:hover': { color: 'white' },
+        },
         hint: {
             color: '#9A9A9A',
             fontSize: '0.9rem',
+        },
+        playerToAdd: {
+            display: 'flex',
+            flexWrap: 'wrap' as const,
+            alignItems: 'center',
+            gap: '0.75rem',
+            p: '0.75rem',
+            mb: '1rem',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            borderRadius: '8px',
+        },
+        playerToAddDetails: {
+            flex: '1 1 240px',
+            minWidth: 0,
+        },
+        secondaryText: {
+            color: '#9A9A9A',
+            fontSize: '0.85rem',
+        },
+        cancelButton: {
+            color: '#D6D6D6',
+            backgroundColor: 'transparent',
+            textTransform: 'none' as const,
+            '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
         },
     };
 
@@ -278,19 +312,48 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, use
                     <Typography sx={styles.sectionTitle}>
                         Players <Box component="span" sx={styles.count}>({flag.userIds.length})</Box>
                     </Typography>
-                    <PlayerSearch onSelect={onAddPlayer} />
+                    <PlayerSearch onSelect={setPlayerToAdd} />
+                    {playerToAdd && (
+                        <Box sx={styles.playerToAdd}>
+                            <Box sx={styles.playerToAddDetails}>
+                                <Typography sx={{ fontWeight: 600 }}>{playerToAdd.username}</Typography>
+                                <Typography sx={styles.secondaryText}>
+                                    {playerToAdd.id} · Last active {formatDateTime(playerToAdd.lastLogin, dateFormat)}
+                                </Typography>
+                            </Box>
+                            <PreferenceButton
+                                variant={'standard'}
+                                text={flag.userIds.includes(playerToAdd.id) ? 'Already added' : 'Add'}
+                                disabled={flag.userIds.includes(playerToAdd.id)}
+                                buttonFnc={() => addPlayer(playerToAdd)}
+                            />
+                            <Button sx={styles.cancelButton} onClick={() => setPlayerToAdd(null)}>Cancel</Button>
+                        </Box>
+                    )}
                     {flag.userIds.length > 0 ? (
-                        <Box sx={styles.playerChips}>
-                            {flag.userIds.map((userId) => (
-                                <Chip
-                                    key={userId}
-                                    label={playerLabel(userId)}
-                                    title={userId}
-                                    variant="outlined"
-                                    onDelete={() => removePlayer(userId)}
-                                    sx={styles.playerChip(usernameOf(userId) !== null)}
-                                />
-                            ))}
+                        <Box>
+                            {flag.userIds.map((userId) => {
+                                const user = flag.users.find((u) => u.id === userId);
+                                const hasAccount = user?.username !== null;
+                                return (
+                                    <Box key={userId} sx={styles.playerRow}>
+                                        <Box sx={styles.rowName}>
+                                            {hasAccount && <Typography component="span">{user?.username ?? userId} </Typography>}
+                                            <Typography component="span" sx={hasAccount ? styles.secondaryText : styles.noAccountText}>
+                                                {hasAccount ? userId : `No account found for ${userId}`}
+                                            </Typography>
+                                        </Box>
+                                        <IconButton
+                                            size="small"
+                                            aria-label={`Remove ${user?.username ?? userId}`}
+                                            onClick={() => removePlayer(userId)}
+                                            sx={styles.removeButton}
+                                        >
+                                            <CloseIcon fontSize="small" />
+                                        </IconButton>
+                                    </Box>
+                                );
+                            })}
                         </Box>
                     ) : (
                         <Typography sx={styles.hint}>No players yet. Find one above to add them.</Typography>

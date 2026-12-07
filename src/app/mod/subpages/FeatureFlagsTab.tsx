@@ -15,9 +15,6 @@ const FeatureFlagsTab: React.FC = () => {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saveErrors, setSaveErrors] = useState<Partial<Record<FeatureFlag, string>>>({});
 
-    // usernames found by looking players up, keyed by user id; null for an id with no account
-    const [lookedUpUsernames, setLookedUpUsernames] = useState<Record<string, string | null>>({});
-    const requestedLookups = useRef(new Set<string>());
     const latestChange = useRef<Partial<Record<FeatureFlag, number>>>({});
 
     const loadFlags = useCallback(async () => {
@@ -39,35 +36,6 @@ const FeatureFlagsTab: React.FC = () => {
         void loadFlags();
     }, [loadFlags]);
 
-    // TODO: remove the lookup once the server sends `users` with every flag
-    useEffect(() => {
-        const unnamed = (flags ?? []).flatMap((flag) =>
-            flag.userIds.filter((id) => !flag.users?.some((user) => user.id === id))
-        );
-
-        for (const id of new Set(unnamed)) {
-            if (requestedLookups.current.has(id)) {
-                continue;
-            }
-            requestedLookups.current.add(id);
-
-            ServerApiService.findUserAsync(id)
-                .then(({ players }) => {
-                    const username = players.find((player) => player.id === id)?.username ?? null;
-                    setLookedUpUsernames((current) => ({ ...current, [id]: username }));
-                })
-                .catch(() => {
-                    // the chip keeps showing the id; let a later load try again
-                    requestedLookups.current.delete(id);
-                });
-        }
-    }, [flags]);
-
-    const usernameOf = (flag: IFeatureFlagState) => (userId: string) => {
-        const sent = flag.users?.find((user) => user.id === userId);
-        return sent ? sent.username : lookedUpUsernames[userId];
-    };
-
     const clearSaveError = (flagName: FeatureFlag) => {
         setSaveErrors((current) => {
             const remaining = { ...current };
@@ -76,13 +44,14 @@ const FeatureFlagsTab: React.FC = () => {
         });
     };
 
-    const updateFlag = async (flagName: FeatureFlag, updates: FeatureFlagUpdate) => {
+    /** Saves `updates`, showing them straight away along with `shownUntilSaved`, which the server's reply replaces. */
+    const updateFlag = async (flagName: FeatureFlag, updates: FeatureFlagUpdate, shownUntilSaved: Partial<IFeatureFlagState> = {}) => {
         const change = (latestChange.current[flagName] ?? 0) + 1;
         latestChange.current[flagName] = change;
         clearSaveError(flagName);
 
         // show the change straight away; the server's reply replaces it
-        setFlags((current) => current?.map((flag) => (flag.flag === flagName ? { ...flag, ...updates } : flag)) ?? current);
+        setFlags((current) => current?.map((flag) => (flag.flag === flagName ? { ...flag, ...updates, ...shownUntilSaved } : flag)) ?? current);
 
         try {
             const updated = await ServerApiService.updateFeatureFlagAsync(flagName, updates);
@@ -98,13 +67,16 @@ const FeatureFlagsTab: React.FC = () => {
     };
 
     const addPlayer = (flag: IFeatureFlagState, player: IPlayerSearchResult) => {
-        // the search already knows the name, so this player never needs looking up
-        requestedLookups.current.add(player.id);
-        setLookedUpUsernames((current) => ({ ...current, [player.id]: player.username }));
-
-        if (!flag.userIds.includes(player.id)) {
-            void updateFlag(flag.flag, { userIds: [...flag.userIds, player.id] });
+        if (flag.userIds.includes(player.id)) {
+            return;
         }
+
+        // the server's reply names the player; until it arrives, the name from the search stands in
+        void updateFlag(
+            flag.flag,
+            { userIds: [...flag.userIds, player.id] },
+            { users: [...flag.users, { id: player.id, username: player.username }] },
+        );
     };
 
     // ======================== STYLES ========================
@@ -141,7 +113,6 @@ const FeatureFlagsTab: React.FC = () => {
                     key={flag.flag}
                     flag={flag}
                     saveError={saveErrors[flag.flag]}
-                    usernameOf={usernameOf(flag)}
                     onChange={(updates) => void updateFlag(flag.flag, updates)}
                     onAddPlayer={(player) => addPlayer(flag, player)}
                 />

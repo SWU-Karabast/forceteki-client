@@ -441,8 +441,8 @@ export interface IFeatureFlagState {
     roles: ServerRole[];
     userIds: string[];
 
-    /** The players in `userIds` with their usernames, once the server sends them. */
-    users?: IFeatureFlagUser[];
+    /** The players in `userIds` with their usernames. */
+    users: IFeatureFlagUser[];
     updatedBy?: string;
     updatedAt?: string;
 }
