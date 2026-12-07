@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Checkbox, Chip, Divider, FormControlLabel, Typography } from '@mui/material';
 import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
 import StyledTextField from '@/app/_components/_sharedcomponents/_styledcomponents/StyledTextField';
-import { ServerApiService } from '@/app/_services/ServerApiService';
+import { ServerApiError, ServerApiService } from '@/app/_services/ServerApiService';
 import {
     IPlayerSearchResult,
     IServerRolesResponse,
@@ -113,6 +113,11 @@ const RolesTab: React.FC = () => {
                 setSearchResults(players);
             }
         } catch (error) {
+            // find-user answers 404 when nothing matches
+            if (error instanceof ServerApiError && error.status === 404) {
+                setSearchResults([]);
+                return;
+            }
             setErrorMessage(error instanceof Error ? error.message : 'Failed to find the player');
         } finally {
             setIsSearching(false);
@@ -353,6 +358,9 @@ const RolesTab: React.FC = () => {
                         >
                             <Typography>{player.username}</Typography>
                             <Typography sx={styles.secondaryText}>{player.id}</Typography>
+                            <Typography sx={{ ...styles.secondaryText, ml: 'auto' }}>
+                                Last active {formatDateTime(player.lastLogin, dateFormat)}
+                            </Typography>
                         </Box>
                     ))}
                 </Box>
