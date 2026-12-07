@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, Switch, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControlLabel, IconButton, Switch, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
 import ConfirmationDialog from '@/app/_components/_sharedcomponents/DeckPage/ConfirmationDialog';
@@ -101,21 +101,10 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, onC
             fontWeight: 600,
             mb: '0.4rem',
         },
-        keyRow: {
-            display: 'flex',
-            flexWrap: 'wrap' as const,
-            alignItems: 'center',
-            gap: '0.5rem',
-        },
         flagKey: {
             fontFamily: 'monospace',
             fontSize: '0.85rem',
             color: '#9A9A9A',
-        },
-        pill: {
-            color: '#D6D6D6',
-            borderColor: '#3A444A',
-            height: 24,
         },
         auditLine: {
             color: '#9A9A9A',
@@ -139,6 +128,7 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, onC
             fontSize: '1.1rem',
             fontWeight: 600,
             color: statusColor,
+            mb: 0,
         },
         statusDot: {
             width: 10,
@@ -243,15 +233,7 @@ const FeatureFlagCard: React.FC<IFeatureFlagCardProps> = ({ flag, saveError, onC
             <Box sx={styles.headerRow}>
                 <Box>
                     <Typography sx={styles.title}>{flag.description}</Typography>
-                    <Box sx={styles.keyRow}>
-                        <Typography component="code" sx={styles.flagKey}>{flag.flag}</Typography>
-                        <Chip
-                            label={flag.exposeToClient ? 'Sent to client' : 'Server only'}
-                            variant="outlined"
-                            size="small"
-                            sx={styles.pill}
-                        />
-                    </Box>
+                    <Typography component="code" sx={styles.flagKey}>{flag.flag}</Typography>
                 </Box>
                 {flag.updatedBy && (
                     <Typography sx={styles.auditLine}>
