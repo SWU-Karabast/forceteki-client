@@ -198,6 +198,22 @@ describe('The server settings', () => {
         });
     });
 
+    describe('when the server refuses to create, join or queue for a game', () => {
+        it('show maintenance with the refusal\'s message without being fetched again, then are checked as during maintenance', async () => {
+            renderPage(<><Reader /><Actor /></>);
+            await advanceAsync(0);
+            expect(getSettings).toHaveBeenCalledTimes(1);
+
+            act(() => actions.showGamesDisabled('Back soon'));
+            expect(screen.getByText('Back soon')).toBeTruthy();
+            expect(getSettings).toHaveBeenCalledTimes(1);
+
+            await advanceAsync(MAINTENANCE_POLL_INTERVAL_MS);
+            expect(getSettings).toHaveBeenCalledTimes(2);
+            expect(screen.getByText('games enabled')).toBeTruthy();
+        });
+    });
+
     it('are fetched again by a refresh, however recent the last answer, as after an admin changes them', async () => {
         renderPage(<><Reader /><Actor /></>);
         await advanceAsync(0);

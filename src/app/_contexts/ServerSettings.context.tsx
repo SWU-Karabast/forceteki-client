@@ -14,9 +14,10 @@ import { ServerApiService } from '@/app/_services/ServerApiService';
 import { IServerSettings } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 
 /**
- * How often a visible page that shows the settings re-checks them. Starting, joining, queueing, rematching and
- * requeueing check them first anyway (`checkGamesEnabledAsync`), so this only decides how soon a page nobody is
- * using shows that maintenance was switched on.
+ * How often a visible page that shows the settings re-checks them. A player who acts finds out sooner anyway: the
+ * server refuses creating, joining and queueing during maintenance (`showGamesDisabled`), and rematching and
+ * requeueing check first (`checkGamesEnabledAsync`). So this only decides how soon a page nobody is using shows that
+ * maintenance was switched on.
  */
 export const VISIBLE_POLL_INTERVAL_MS = 2 * 60 * 1000;
 
@@ -47,9 +48,16 @@ interface IServerSettingsActions {
     refreshServerSettings: () => Promise<void>;
 
     /**
-     * Whether games are enabled, from an answer no older than {@link FRESH_FOR_MS}. Call it before starting,
-     * joining, queueing, rematching or requeueing, and do nothing if it says no: the settings it fetches switch
-     * the page to its maintenance view.
+     * Switches the page to its maintenance view from the server's refusal of a game (a 503 from creating, joining
+     * or queueing, with the maintenance message), without fetching the settings again.
+     */
+    showGamesDisabled: (maintenanceMessage?: string) => void;
+
+    /**
+     * Whether games are enabled, from an answer no older than {@link FRESH_FOR_MS}. Call it before rematching or
+     * requeueing, which go over the socket where no refusal comes back to show maintenance from, and do nothing if
+     * it says no: the settings it fetches switch the page to its maintenance view. Creating, joining and queueing
+     * need no check first; the server refuses them with a 503 for {@link showGamesDisabled}.
      */
     checkGamesEnabledAsync: () => Promise<boolean>;
 
@@ -144,6 +152,16 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
         await fetchSettingsAsync();
     }, [fetchSettingsAsync]);
 
+    const showGamesDisabled = useCallback((maintenanceMessage?: string) => {
+        // the refusal is the server's answer, so it counts as one for the freshness check and the poll
+        const refused = { ...settingsRef.current, gamesEnabled: false, maintenanceMessage };
+        consecutiveFailures.current = 0;
+        lastAnsweredAt.current = Date.now();
+        settingsRef.current = refused;
+        setSettings(refused);
+        setHasLoaded(true);
+    }, []);
+
     const checkGamesEnabledAsync = useCallback(async () => {
         await ensureFreshAsync();
         return settingsRef.current?.gamesEnabled ?? false;
@@ -197,10 +215,11 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
         maintenanceMessage: settings?.maintenanceMessage || DEFAULT_MAINTENANCE_MESSAGE,
         hasLoaded,
         refreshServerSettings,
+        showGamesDisabled,
         checkGamesEnabledAsync,
         ifGamesEnabled,
         watch,
-    }), [settings, hasLoaded, refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled, watch]);
+    }), [settings, hasLoaded, refreshServerSettings, showGamesDisabled, checkGamesEnabledAsync, ifGamesEnabled, watch]);
 
     return (
         <ServerSettingsContext.Provider value={value}>
@@ -226,6 +245,6 @@ export const useServerSettings = (): IServerSettingsContext => {
 
 /** Checks and refreshes the settings, for a component that acts on them without showing them. Fetches nothing on its own. */
 export const useServerSettingsActions = (): IServerSettingsActions => {
-    const { refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled } = useServerSettingsContext();
-    return { refreshServerSettings, checkGamesEnabledAsync, ifGamesEnabled };
+    const { refreshServerSettings, showGamesDisabled, checkGamesEnabledAsync, ifGamesEnabled } = useServerSettingsContext();
+    return { refreshServerSettings, showGamesDisabled, checkGamesEnabledAsync, ifGamesEnabled };
 };

@@ -22,13 +22,9 @@ const JoinableGame: React.FC<IJoinableGameProps> = ({ lobby }) => {
     const router = useRouter();
     const { user } = useUser();
     const { showErrorScreen } = useErrorScreen();
-    const { checkGamesEnabledAsync, refreshServerSettings } = useServerSettingsActions();
+    const { showGamesDisabled } = useServerSettingsActions();
 
     const joinLobby = async (lobbyId: string) => {
-        // the settings this fetches switch the page to its maintenance view, so there is nothing else to show
-        if (!await checkGamesEnabledAsync()) {
-            return;
-        }
         try {
             const payload = {
                 lobbyId: lobbyId,
@@ -45,8 +41,8 @@ const JoinableGame: React.FC<IJoinableGameProps> = ({ lobby }) => {
 
             if (!response.ok) {
                 if (response.status === 503) {
-                    // games were disabled since the check above; the refreshed settings show maintenance
-                    void refreshServerSettings();
+                    // games are disabled; the refusal carries the maintenance message
+                    showGamesDisabled((await response.json().catch(() => null))?.message);
                     return;
                 }
                 const errorData = await response.json();

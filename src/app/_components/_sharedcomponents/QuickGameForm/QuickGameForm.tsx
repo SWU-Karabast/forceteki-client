@@ -96,7 +96,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
 }) => {
     const router = useRouter();
     const { user, isLoading: userLoading } = useUser();
-    const { checkGamesEnabledAsync, refreshServerSettings } = useServerSettingsActions();
+    const { showGamesDisabled } = useServerSettingsActions();
     
     const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
@@ -181,10 +181,6 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
 
     // Handle Create Game Submission
     const handleJoinGameQueueActual = async (testDeckJson?: string) => {
-        // the settings this fetches switch the page to its maintenance view, so there is nothing else to show
-        if (!await checkGamesEnabledAsync()) {
-            return;
-        }
         setQueueState(true);
         // Get the deck link - either a development test deck, the selected favorite, SWU Stats deck, or direct input
         let userDeck = '';
@@ -277,9 +273,9 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             const result = await response.json();
             if (!response.ok) {
                 if (response.status === 503) {
-                    // games were disabled since the check above; the refreshed settings show maintenance
+                    // games are disabled; the refusal carries the maintenance message
                     setQueueState(false);
-                    void refreshServerSettings();
+                    showGamesDisabled(result.message);
                     return;
                 }
                 const errors = result.errors || {};

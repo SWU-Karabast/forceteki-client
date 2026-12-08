@@ -95,7 +95,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
 }) => {
     const router = useRouter();
     const { user, isLoading: userLoading } = useUser();
-    const { checkGamesEnabledAsync, refreshServerSettings } = useServerSettingsActions();
+    const { showGamesDisabled } = useServerSettingsActions();
     
     const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
@@ -172,10 +172,6 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
 
     // Handle Create Game Submission
     const handleCreateGameSubmitActual = async (testDeckJson?: string) => {
-        // the settings this fetches switch the page to its maintenance view, so there is nothing else to show
-        if (!await checkGamesEnabledAsync()) {
-            return;
-        }
         let userDeck;
         let deckType = 'url';
         // a development test deck, else whether the favourite deck was selected or a decklink was used
@@ -269,8 +265,8 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
             const result = await response.json();
             if (!response.ok) {
                 if (response.status === 503) {
-                    // games were disabled since the check above; the refreshed settings show maintenance
-                    void refreshServerSettings();
+                    // games are disabled; the refusal carries the maintenance message
+                    showGamesDisabled(result.message);
                     return;
                 }
                 const errors = result.errors || {};
