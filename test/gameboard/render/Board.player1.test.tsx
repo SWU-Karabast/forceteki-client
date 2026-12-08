@@ -30,11 +30,11 @@ describe('The mirrored board, seen by player1', () => {
         const spectatingAllowed = { settings: { allowSpectators: true } };
         const spectatingOff = { settings: { allowSpectators: false } };
 
-        it('shows how many people are watching and that they can\'t see the player\'s name or hand', () => {
+        it('shows how many people are watching and that they can\'t see the player\'s name, hand or chat', () => {
             const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 3);
             renderGameState(<SpectatorIndicator />, state, 'player1', { lobbyState: spectatingAllowed });
 
-            const indicator = screen.getByLabelText('3 people are watching. Spectators can\'t see your name or your hand.');
+            const indicator = screen.getByLabelText('3 people are watching. Spectators can\'t see your name, your hand or your chat with your opponent.');
             expect(indicator.querySelector('[data-spectator-count]')?.textContent).toBe('3');
         });
 
@@ -42,14 +42,14 @@ describe('The mirrored board, seen by player1', () => {
             const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 1);
             renderGameState(<SpectatorIndicator />, state, 'player1', { lobbyState: spectatingAllowed });
 
-            expect(screen.getByLabelText('1 person is watching. Spectators can\'t see your name or your hand.').querySelector('[data-spectator-count]')?.textContent).toBe('1');
+            expect(screen.getByLabelText('1 person is watching. Spectators can\'t see your name, your hand or your chat with your opponent.').querySelector('[data-spectator-count]')?.textContent).toBe('1');
         });
 
         it('shows 0 when the lobby allows spectating, so the player knows people could watch', () => {
             const state = withSpectatorSummary(loadRenderCapture('board', 'player1'), 0);
             renderGameState(<SpectatorIndicator />, state, 'player1', { lobbyState: spectatingAllowed });
 
-            expect(screen.getByLabelText('No one is watching right now. Spectators can\'t see your name or your hand.').querySelector('[data-spectator-count]')?.textContent).toBe('0');
+            expect(screen.getByLabelText('No one is watching right now. Spectators can\'t see your name, your hand or your chat with your opponent.').querySelector('[data-spectator-count]')?.textContent).toBe('0');
         });
 
         it('is hidden at 0 when the lobby does not allow spectating', () => {
