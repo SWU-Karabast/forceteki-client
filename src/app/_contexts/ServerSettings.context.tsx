@@ -21,6 +21,13 @@ import { IServerSettings } from '@/app/_components/_sharedcomponents/Preferences
 export const VISIBLE_POLL_INTERVAL_MS = 2 * 60 * 1000;
 
 /**
+ * How often it re-checks instead while the server says games are disabled, so a player waiting on the maintenance
+ * notice can play soon after it ends. Only an answer saying so counts: a server that is not answering keeps the
+ * longer interval, rather than drawing more requests while it struggles.
+ */
+export const MAINTENANCE_POLL_INTERVAL_MS = 15 * 1000;
+
+/**
  * An answer this recent is used as it is, so readers mounting together, or an action right after a check, share
  * one request.
  */
@@ -81,7 +88,8 @@ const ServerSettingsContext = createContext<IServerSettingsProviderValue | undef
 /**
  * Holds the server settings for the whole app, but fetches them only while a component that shows them is mounted
  * and the tab is visible: once when the first one mounts or the tab is shown again, then every
- * {@link VISIBLE_POLL_INTERVAL_MS}. A hidden tab, and a page that shows no settings, sends nothing.
+ * {@link VISIBLE_POLL_INTERVAL_MS}, or {@link MAINTENANCE_POLL_INTERVAL_MS} during maintenance. A hidden tab, and a
+ * page that shows no settings, sends nothing.
  */
 export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [settings, setSettings] = useState<IServerSettings | null>(null);
@@ -153,6 +161,7 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
     }, []);
 
     const isWatched = watcherCount > 0;
+    const pollIntervalMs = settings?.gamesEnabled === false ? MAINTENANCE_POLL_INTERVAL_MS : VISIBLE_POLL_INTERVAL_MS;
 
     useEffect(() => {
         if (!isWatched) {
@@ -161,9 +170,10 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
 
         let intervalId: ReturnType<typeof setInterval> | undefined;
 
+        // when the interval changes, the answer that changed it is still fresh, so this sends nothing straight away
         const startPolling = () => {
             void ensureFreshAsync();
-            intervalId ??= setInterval(() => void ensureFreshAsync(), VISIBLE_POLL_INTERVAL_MS);
+            intervalId ??= setInterval(() => void ensureFreshAsync(), pollIntervalMs);
         };
         const stopPolling = () => {
             clearInterval(intervalId);
@@ -180,7 +190,7 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
             stopPolling();
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [isWatched, ensureFreshAsync]);
+    }, [isWatched, pollIntervalMs, ensureFreshAsync]);
 
     const value = useMemo<IServerSettingsProviderValue>(() => ({
         gamesEnabled: settings?.gamesEnabled ?? false,

@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 import {
     FRESH_FOR_MS,
+    MAINTENANCE_POLL_INTERVAL_MS,
     ServerSettingsProvider,
     VISIBLE_POLL_INTERVAL_MS,
     useServerSettings,
@@ -121,6 +122,40 @@ describe('The server settings', () => {
 
             await advanceAsync(VISIBLE_POLL_INTERVAL_MS);
             expect(screen.getByText('Karabast is currently under maintenance. Be back soon!')).toBeTruthy();
+        });
+
+        it('are fetched every fifteen seconds during maintenance, and every two minutes again once it ends', async () => {
+            getSettings.mockResolvedValue(disabled);
+            renderPage(<Reader />);
+            await advanceAsync(0);
+            expect(screen.getByText('Back soon')).toBeTruthy();
+
+            await advanceAsync(MAINTENANCE_POLL_INTERVAL_MS - 1);
+            expect(getSettings).toHaveBeenCalledTimes(1);
+
+            getSettings.mockResolvedValue(enabled);
+            await advanceAsync(1);
+            expect(getSettings).toHaveBeenCalledTimes(2);
+            expect(screen.getByText('games enabled')).toBeTruthy();
+
+            await advanceAsync(VISIBLE_POLL_INTERVAL_MS - 1);
+            expect(getSettings).toHaveBeenCalledTimes(2);
+
+            await advanceAsync(1);
+            expect(getSettings).toHaveBeenCalledTimes(3);
+        });
+
+        it('are fetched every two minutes while the server is not answering, not as often as during maintenance', async () => {
+            getSettings.mockRejectedValue(new Error('down'));
+            renderPage(<Reader />);
+            await advanceAsync(0);
+
+            await advanceAsync(VISIBLE_POLL_INTERVAL_MS);
+            expect(screen.getByText('Karabast is currently under maintenance. Be back soon!')).toBeTruthy();
+            expect(getSettings).toHaveBeenCalledTimes(2);
+
+            await advanceAsync(VISIBLE_POLL_INTERVAL_MS - 1);
+            expect(getSettings).toHaveBeenCalledTimes(2);
         });
     });
 

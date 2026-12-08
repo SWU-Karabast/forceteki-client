@@ -108,9 +108,13 @@ no-op in development.
 
 ### Server settings / maintenance
 
-`ServerSettings.context` polls the backend every 20s. `gamesEnabled` defaults to **false**, so an
-unreachable backend reads as maintenance; gate maintenance UI on `hasLoaded` too, or every page load
-flashes it. The client-side gate is presentation only — the server 503s anyway.
+`ServerSettings.context` fetches the settings only while a component that shows them (`useServerSettings`) is
+mounted and the tab is visible: on mount or when the tab is shown again, then every 2 minutes, or every 15 seconds
+while the server says games are disabled. A button that starts, joins, queues or requeues a game checks them first
+with `ifGamesEnabled` / `checkGamesEnabledAsync` from `useServerSettingsActions`, which does not poll on its own.
+`gamesEnabled` defaults to **false**, so an unreachable backend reads as maintenance (after two failed checks in a
+row); gate maintenance UI on `hasLoaded` too, or every page load flashes it. The client-side gate is presentation
+only — the server 503s anyway.
 
 ### Tests
 
