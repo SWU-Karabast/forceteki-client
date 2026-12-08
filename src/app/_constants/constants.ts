@@ -196,6 +196,11 @@ export enum OpponentMulliganChoice {
     Keep = 'keep',
 }
 
+/**
+ * What an undo would do now, as the server reports it for each player: the quick undo in
+ * `availableSnapshots.quickSnapshotAvailable`, and an undo to the start of the latest action or regroup phase in
+ * `availableSnapshots.phaseSnapshotsAvailable`. The server takes an undo that is free or a request; it refuses any other.
+ */
 export enum QuickUndoAvailableState {
     NoSnapshotAvailable = 'noSnapshotAvailable',
     UndoRequestsBlocked = 'undoRequestsBlocked',
