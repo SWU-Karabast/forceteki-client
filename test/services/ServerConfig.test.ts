@@ -19,7 +19,7 @@ describe('loadServerConfigAsync', () => {
     let output: string[];
 
     beforeEach(() => {
-        process.env = { ...originalEnv, SERVER_CONFIG_ID: CONFIG_ID };
+        process.env = { ...originalEnv, SECRETS_STORAGE_ID: CONFIG_ID };
         for (const key of [...SERVER_CONFIG_KEYS, 'AWS_ACCESS_KEY_ID', 'BACKEND_ONLY_VALUE']) {
             delete process.env[key];
         }
@@ -42,8 +42,8 @@ describe('loadServerConfigAsync', () => {
 
     const fetching = (bundle: unknown) => vi.fn(() => Promise.resolve(JSON.stringify(bundle)));
 
-    it('does nothing when SERVER_CONFIG_ID is not set', async () => {
-        delete process.env.SERVER_CONFIG_ID;
+    it('does nothing when SECRETS_STORAGE_ID is not set', async () => {
+        delete process.env.SECRETS_STORAGE_ID;
         process.env.NEXTAUTH_SECRET = 'from-env';
         const fetchConfig = fetching(fullBundle());
 

@@ -111,7 +111,7 @@ no-op in development.
 Server-side secrets (NextAuth, the OAuth clients, SWUStats/SWUBase, `INTRASERVICE_SECRET`) are read from
 `process.env` as usual. In production they come from a JSON bundle in AWS Secrets Manager: `src/instrumentation.ts`
 runs `loadServerConfigAsync` (`_services/ServerConfig.ts`) once at server startup, which copies the keys in
-`SERVER_CONFIG_KEYS` into `process.env` before any request is handled. It runs only when `SERVER_CONFIG_ID` names the
+`SERVER_CONFIG_KEYS` into `process.env` before any request is handled. It runs only when `SECRETS_STORAGE_ID` names the
 bundle, so local development reads `.env.local` and never touches AWS. AWS access, for this and for S3, comes from the
 Amplify compute role, never from keys in env vars.
 

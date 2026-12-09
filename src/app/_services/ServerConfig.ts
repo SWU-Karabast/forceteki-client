@@ -26,14 +26,14 @@ async function fetchFromSecretsManagerAsync(configId: string): Promise<string | 
 }
 
 /**
- * Copies the allowlisted keys from the bundle named by SERVER_CONFIG_ID into process.env, replacing any value already
- * there. Does nothing when SERVER_CONFIG_ID is not set, as in local development. Never throws: after any failure the
+ * Copies the allowlisted keys from the bundle named by SECRETS_STORAGE_ID into process.env, replacing any value already
+ * there. Does nothing when SECRETS_STORAGE_ID is not set, as in local development. Never throws: after any failure the
  * server keeps the environment variables it has. Logs key names only, never values.
  */
 export async function loadServerConfigAsync(fetchConfig: FetchServerConfig = fetchFromSecretsManagerAsync): Promise<void> {
-    const configId = process.env.SERVER_CONFIG_ID;
+    const configId = process.env.SECRETS_STORAGE_ID;
     if (!configId) {
-        console.log('[ServerConfig] SERVER_CONFIG_ID is not set, using environment variables only');
+        console.log('[ServerConfig] SECRETS_STORAGE_ID is not set, using environment variables only');
         return;
     }
 
