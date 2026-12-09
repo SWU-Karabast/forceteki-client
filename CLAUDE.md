@@ -106,18 +106,18 @@ mints a uuid into `localStorage.anonymousUserId` when there is no session, and d
 wrap handlers in `withAdminAuth(role, handler)`, which delegates the role check to the backend and is a
 no-op in development.
 
-### Server config
+### Secrets storage
 
 Server-side secrets (NextAuth, the OAuth clients, SWUStats/SWUBase, `INTRASERVICE_SECRET`) are read from
 `process.env` as usual. In production they come from a JSON bundle in AWS Secrets Manager: `src/instrumentation.ts`
-runs `loadServerConfigAsync` (`_services/ServerConfig.ts`) once at server startup, which copies the keys in
-`SERVER_CONFIG_KEYS` into `process.env` before any request is handled. It runs only when `SECRETS_STORAGE_ID` names the
-bundle, so local development reads `.env.local` and never touches AWS. AWS access, for this and for S3, comes from the
-Amplify compute role, never from keys in env vars.
+runs `loadStoredSecretsAsync` (`_services/SecretsStorage.ts`) once at server startup, which copies the keys in
+`SECRETS_STORAGE_KEYS` into `process.env` before any request is handled. It runs only when `SECRETS_STORAGE_ID`
+names the bundle, so local development reads `.env.local` and never touches AWS. AWS access, for this and for S3,
+comes from the Amplify compute role, never from keys in env vars.
 
-- **A new server secret** needs its key added to `SERVER_CONFIG_KEYS` and to the bundle. The allowlist is deliberate:
-  the bundle is shared with the backend and holds values this app must not load, including AWS keys that would replace
-  the compute role.
+- **A new server secret** needs its key added to `SECRETS_STORAGE_KEYS` and to the bundle. The allowlist is
+  deliberate: the bundle is shared with the backend and holds values this app must not load, including AWS keys that
+  would replace the compute role.
 - The loader never throws and never logs values, only key names. A failure leaves the environment as it was.
 - `NEXT_PUBLIC_*` values are compiled into the browser bundle at build time, so they stay ordinary build env vars.
 

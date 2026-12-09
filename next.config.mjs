@@ -4,7 +4,7 @@ const nextConfig = {
         domains: ['karabast-data.s3.amazonaws.com'],
     },
     experimental: {
-        // runs src/instrumentation.ts at server startup, which loads the server config (see ServerConfig.ts)
+        // runs src/instrumentation.ts at server startup, which loads the stored secrets (see SecretsStorage.ts)
         instrumentationHook: true,
     },
     eslint: {

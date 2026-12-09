@@ -7,10 +7,10 @@ export async function register() {
 
     // a throw from register() stops the server from starting, so a failure here only leaves the environment as it is
     try {
-        const { loadServerConfigAsync } = await import('@/app/_services/ServerConfig');
-        await loadServerConfigAsync();
+        const { loadStoredSecretsAsync } = await import('@/app/_services/SecretsStorage');
+        await loadStoredSecretsAsync();
     } catch (error) {
         const name = error instanceof Error ? error.name : 'UnknownError';
-        console.error(`[ServerConfig] Could not run the config loader, using environment variables only: ${name}`);
+        console.error(`[SecretsStorage] Could not run the secrets loader, using environment variables only: ${name}`);
     }
 }
