@@ -1,5 +1,6 @@
 import type { CardImageLocale } from '@/app/_utils/s3Utils';
 import type { IActiveCosmetics } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
+import type { FeatureFlag } from '@/app/_constants/constants';
 
 export interface IUser extends IGetUser{
     email?: string;
@@ -55,6 +56,9 @@ export interface IGetUser {
     moderation?: IModerationAction | null,
     undoPopupSeenDate?: Date | null
     timerPopupSeenDate?: Date | null
+
+    /** Whether each feature flag the server exposes to the client is on for this user. */
+    featureFlags?: Partial<Record<FeatureFlag, boolean>>
 }
 
 export interface ISoundPreferences {
