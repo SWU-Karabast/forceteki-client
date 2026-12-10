@@ -119,6 +119,22 @@ export const LobbyFormatConfigs: IFormatModeConfig[] = [
     { format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
 ];
 
+/** Lobby formats only some users may create, with the feature flag that lets them. The server refuses them to everyone else. */
+const LobbyFormatFeatureFlags: Partial<Record<SwuGameFormat, FeatureFlag>> = {
+    [SwuGameFormat.FauxSuns]: FeatureFlag.FauxSunsAccess,
+};
+
+/**
+ * The lobby formats this user may create: every one in `LobbyFormatConfigs` that needs no feature flag, or whose flag
+ * is on for them. In development every flag counts as on, as it does on a local server with no database.
+ */
+export function getLobbyFormatConfigs(featureFlags?: Partial<Record<FeatureFlag, boolean>>): IFormatModeConfig[] {
+    return LobbyFormatConfigs.filter((config) => {
+        const flag = LobbyFormatFeatureFlags[config.format];
+        return !flag || process.env.NODE_ENV === 'development' || featureFlags?.[flag] === true;
+    });
+}
+
 export const QueueFormatConfigs: IFormatModeConfig[] = [
     { format: SwuGameFormat.Premier, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
