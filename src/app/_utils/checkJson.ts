@@ -231,7 +231,8 @@ export const parseInputAsDeckData = (input: string): {
         input.includes('swuteam.link') ||
         input.includes('swu-competitivehub.com') ||
         input.includes('swurec.gg') ||
-        input.includes('melee.gg')
+        input.includes('melee.gg') ||
+        input.includes('tcgbeaver.com')
     ) {
         return { type: 'url', data: null };
     }
