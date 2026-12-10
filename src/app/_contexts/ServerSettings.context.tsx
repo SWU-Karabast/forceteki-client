@@ -35,6 +35,12 @@ export const MAINTENANCE_POLL_INTERVAL_MS = 15 * 1000;
 export const FRESH_FOR_MS = 5000;
 
 /**
+ * How long a check before an action waits for the settings. After that the action goes ahead on the last answer, or
+ * on none, and the server decides, so a slow or hanging request cannot leave the button doing nothing.
+ */
+export const CHECK_TIMEOUT_MS = 2000;
+
+/**
  * Consecutive failures tolerated before treating games as disabled. Two rather than one, so a
  * single transient blip doesn't briefly flash the maintenance UI at everyone.
  */
@@ -56,8 +62,10 @@ interface IServerSettingsActions {
     /**
      * Whether games are enabled, from an answer no older than {@link FRESH_FOR_MS}. Call it before rematching or
      * requeueing, which go over the socket where no refusal comes back to show maintenance from, and do nothing if
-     * it says no: the settings it fetches switch the page to its maintenance view. Creating, joining and queueing
-     * need no check first; the server refuses them with a 503 for {@link showGamesDisabled}.
+     * it says no: the settings it fetches switch the page to its maintenance view. Only the server saying games are
+     * disabled is a no: when it has not answered, or not within {@link CHECK_TIMEOUT_MS}, this says yes and leaves
+     * the decision to the server. Creating, joining and queueing need no check first; the server refuses them with a
+     * 503 for {@link showGamesDisabled}.
      */
     checkGamesEnabledAsync: () => Promise<boolean>;
 
@@ -77,9 +85,9 @@ interface IServerSettingsContext extends IServerSettingsActions {
     maintenanceMessage: string;
 
     /**
-     * False until the first response arrives. Gate maintenance UI on this as well as `gamesEnabled`,
-     * so a page load shows the normal view while that first request is in flight instead of flashing
-     * maintenance at every visitor. The server rejects a game started in that window with a 503, so
+     * False until the first answer, or until the checks have failed twice in a row. Gate maintenance UI on this
+     * as well as `gamesEnabled`, so a page load shows the normal view while that first request is in flight, or
+     * after a single failed one, instead of flashing maintenance at every visitor. The server rejects a game started in that window with a 503, so
      * the client-side gate is presentation rather than enforcement.
      */
     hasLoaded: boolean;
@@ -115,15 +123,17 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
                 consecutiveFailures.current = 0;
                 settingsRef.current = fetched;
                 setSettings(fetched);
+                setHasLoaded(true);
             } catch {
+                // one failure leaves the page as it was, even before the first answer, so a blip shows no maintenance
                 consecutiveFailures.current += 1;
                 if (consecutiveFailures.current >= FAILURES_BEFORE_DISABLING) {
                     settingsRef.current = null;
                     setSettings(null);
+                    setHasLoaded(true);
                 }
             } finally {
                 lastAnsweredAt.current = Date.now();
-                setHasLoaded(true);
             }
         })();
         inFlight.current = request;
@@ -163,8 +173,13 @@ export const ServerSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
     }, []);
 
     const checkGamesEnabledAsync = useCallback(async () => {
-        await ensureFreshAsync();
-        return settingsRef.current?.gamesEnabled ?? false;
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = new Promise<void>((resolve) => {
+            timeoutId = setTimeout(resolve, CHECK_TIMEOUT_MS);
+        });
+        await Promise.race([ensureFreshAsync(), timedOut]);
+        clearTimeout(timeoutId);
+        return settingsRef.current?.gamesEnabled !== false;
     }, [ensureFreshAsync]);
 
     const ifGamesEnabled = useCallback((action: () => void) => async () => {

@@ -2,6 +2,7 @@ import React, { StrictMode } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 import {
+    CHECK_TIMEOUT_MS,
     FRESH_FOR_MS,
     MAINTENANCE_POLL_INTERVAL_MS,
     ServerSettingsProvider,
@@ -124,6 +125,18 @@ describe('The server settings', () => {
             expect(screen.getByText('Karabast is currently under maintenance. Be back soon!')).toBeTruthy();
         });
 
+        it('show the normal view after a single failure as the page opens', async () => {
+            getSettings.mockReset()
+                .mockRejectedValueOnce(new Error('blip'))
+                .mockResolvedValueOnce(enabled);
+            renderPage(<Reader />);
+            await advanceAsync(0);
+            expect(screen.getByText('loading')).toBeTruthy();
+
+            await advanceAsync(VISIBLE_POLL_INTERVAL_MS);
+            expect(screen.getByText('games enabled')).toBeTruthy();
+        });
+
         it('are fetched every fifteen seconds during maintenance, and every two minutes again once it ends', async () => {
             getSettings.mockResolvedValue(disabled);
             renderPage(<Reader />);
@@ -149,6 +162,7 @@ describe('The server settings', () => {
             getSettings.mockRejectedValue(new Error('down'));
             renderPage(<Reader />);
             await advanceAsync(0);
+            expect(screen.getByText('loading')).toBeTruthy();
 
             await advanceAsync(VISIBLE_POLL_INTERVAL_MS);
             expect(screen.getByText('Karabast is currently under maintenance. Be back soon!')).toBeTruthy();
@@ -168,7 +182,7 @@ describe('The server settings', () => {
         });
     });
 
-    describe('before a player starts, joins, queues, rematches or requeues', () => {
+    describe('before a player rematches or requeues', () => {
         it('are fetched again unless the last answer is under five seconds old', async () => {
             renderPage(<><Reader /><Actor /></>);
             await advanceAsync(0);
@@ -194,6 +208,28 @@ describe('The server settings', () => {
             getSettings.mockResolvedValue(enabled);
             await advanceAsync(FRESH_FOR_MS);
             await act(() => actions.ifGamesEnabled(action)());
+            expect(action).toHaveBeenCalledTimes(1);
+        });
+
+        it('let the action go when they cannot be fetched, leaving the decision to the server', async () => {
+            getSettings.mockRejectedValue(new Error('down'));
+            renderPage(<Actor />);
+            const action = vi.fn();
+
+            await act(() => actions.ifGamesEnabled(action)());
+            expect(action).toHaveBeenCalledTimes(1);
+        });
+
+        it('let the action go when the check takes longer than two seconds', async () => {
+            getSettings.mockReturnValueOnce(new Promise(() => {}));
+            renderPage(<Actor />);
+            const action = vi.fn();
+
+            void actions.ifGamesEnabled(action)();
+            await advanceAsync(CHECK_TIMEOUT_MS - 1);
+            expect(action).not.toHaveBeenCalled();
+
+            await advanceAsync(1);
             expect(action).toHaveBeenCalledTimes(1);
         });
     });

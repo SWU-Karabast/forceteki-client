@@ -110,10 +110,13 @@ no-op in development.
 
 `ServerSettings.context` fetches the settings only while a component that shows them (`useServerSettings`) is
 mounted and the tab is visible: on mount or when the tab is shown again, then every 2 minutes, or every 15 seconds
-while the server says games are disabled. A button that starts, joins, queues or requeues a game checks them first
-with `ifGamesEnabled` / `checkGamesEnabledAsync` from `useServerSettingsActions`, which does not poll on its own.
-`gamesEnabled` defaults to **false**, so an unreachable backend reads as maintenance (after two failed checks in a
-row); gate maintenance UI on `hasLoaded` too, or every page load flashes it. The client-side gate is presentation
+while the server says games are disabled. Creating, joining and queueing send straight away: the server refuses them
+during maintenance with a 503 carrying the message, and the form passes it to `showGamesDisabled`. Rematch, requeue
+and the Bo3 buttons go over the socket, where nothing comes back to show maintenance from, so they check first with
+`ifGamesEnabled` / `checkGamesEnabledAsync`; only the server saying games are disabled stops them, and a check that
+fails or takes over 2 seconds lets them go. All three come from `useServerSettingsActions`, which does not poll on
+its own. `gamesEnabled` defaults to **false**, so an unreachable backend reads as maintenance (after two failed checks
+in a row); gate maintenance UI on `hasLoaded` too, or every page load flashes it. The client-side gate is presentation
 only — the server 503s anyway.
 
 ### Tests
