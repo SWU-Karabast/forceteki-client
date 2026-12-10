@@ -111,12 +111,14 @@ export interface IFormatModeConfig {
     gamesToWinModes: GamesToWinMode[];
 }
 
-export const LobbyFormatConfigs: IFormatModeConfig[] = [
+export const getLobbyFormatConfigs = (featureFlags?: Partial<Record<FeatureFlag, boolean>>): IFormatModeConfig[] => [
     { format: SwuGameFormat.Premier, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Open, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Limited, cardPools: [CardPool.Current, CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
-    { format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
+    ...(process.env.NODE_ENV === 'development' || featureFlags?.[FeatureFlag.FauxSunsAccess]
+        ? [{ format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] }]
+        : []),
 ];
 
 export const QueueFormatConfigs: IFormatModeConfig[] = [

@@ -1,4 +1,4 @@
-import { CardPool, FormatLabels, LobbyFormatConfigs, QueueFormatConfigs, SwuGameFormat } from '@/app/_constants/constants'
+import { CardPool, FormatLabels, getLobbyFormatConfigs, QueueFormatConfigs, SwuGameFormat } from '@/app/_constants/constants'
 import { Typography } from '@mui/material';
 
 export type GameAnnouncement =
@@ -15,7 +15,7 @@ export type GameAnnouncement =
  *   - For a one-off message (e.g. a new feature):
  *       { kind: 'custom', message: 'Melee.gg deck links are now supported!' }
  *   - For a format rollout (auto-generates "<Format> format[ with Next Set cards] is now
- *     available[ in Lobbies]!" based on current LobbyFormatConfigs / QueueFormatConfigs):
+ *     available[ in Lobbies]!" based on current getLobbyFormatConfigs() / QueueFormatConfigs):
  *       { kind: 'newFormat', format: SwuGameFormat.Premier, cardPool: CardPool.NextSet }
  *
  * Only one announcement is shown at a time — overwrite this value when rolling out the next one.
@@ -35,7 +35,7 @@ const GameAnnouncementBanner: React.FC<IGameAnnouncementBannerProps> = ({
     } else {
         const { format, cardPool } = announcement;
         const isAvailableInQueue = QueueFormatConfigs.some((config) => config.format === format);
-        const isAvailableInLobby = LobbyFormatConfigs.some((config) => config.format === format);
+        const isAvailableInLobby = getLobbyFormatConfigs().some((config) => config.format === format);
         const isOnlyInLobby = isAvailableInLobby && !isAvailableInQueue;
         text = `${FormatLabels[format]} format${cardPool === CardPool.NextSet ? ' with Next Set cards' : ''} is now available${isOnlyInLobby ? ' in Lobbies' : ''}!`;
     }
