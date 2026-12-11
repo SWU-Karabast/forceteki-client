@@ -37,7 +37,8 @@ export enum DeckSource {
     SWUTeam = 'SWUTeam',
     SWUCompetitiveHub = 'SWUCompetitiveHub',
     SWURec = 'SWURec',
-    TCGBeaver = 'TCGBeaver'
+    TCGBeaver = 'TCGBeaver',
+    SWUHolocron = 'SWUHolocron'
 }
 
 export interface IDeckData {
