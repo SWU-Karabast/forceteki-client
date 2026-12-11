@@ -44,6 +44,30 @@ export interface IResourcesProps {
     trayPlayer: string;
 }
 
+export interface IPlotRevealBadgeProps {
+
+    /** The tray player's resources revealed for Plot, including the ones passed on */
+    cards: ICardData[];
+}
+
+export interface IPlotRevealHighlightProps {
+
+    /** Whether any of the cards revealed for Plot can still be played, rather than all of them being passed on */
+    anyPending: boolean;
+}
+
+export interface IPlotRevealPreviewProps {
+
+    /** The tray player's resources revealed for Plot, including the ones passed on */
+    cards: ICardData[];
+
+    /** The resource count the preview opens from, or null while it is closed */
+    anchorEl: HTMLElement | null;
+
+    /** Which side of the count it opens on, so it stays on the screen: above the player's own tray, below the opponent's */
+    placement: 'above' | 'below';
+}
+
 export interface ICreditsProps {
     trayPlayer: string;
 }

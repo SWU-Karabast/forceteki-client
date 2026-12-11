@@ -17,7 +17,8 @@ import { PilePopup, PopupButton } from '../Popup.types';
 import { useGame } from '@/app/_contexts/Game.context';
 import { CardStyle, ICardData } from '../../Cards/CardTypes';
 import RichText from '../../RichText/RichText';
-import { isPassedPlotCard, plotRevealedCardSx, PlotRevealedTag } from '@/app/_components/Gameboard/_subcomponents/PlayerTray/PlotReveal';
+import PlotRevealFrame from '../../PlotReveal/PlotRevealFrame';
+import { isPassedPlotCard } from '../../PlotReveal/plotRevealUtils';
 
 interface ButtonProps {
     data: PilePopup;
@@ -79,14 +80,12 @@ export const PilePopupModal = ({ data }: ButtonProps) => {
                     sx={gridContainerStyle}
                 >
                     {cards.map((card, index) => (
-                        <Box
-                            key={index}
-                            sx={card.revealedForPlot ? plotRevealedCardSx(card) : undefined}
-                            data-plot-reveal={card.revealedForPlot}
-                        >
-                            {card.revealedForPlot && <PlotRevealedTag card={card} />}
+                        // the list follows the game, so a card can leave from the middle of it, and keying on the
+                        // card keeps the next one from taking its hover state. A face-down card is sent without a
+                        // uuid, and has no preview to keep.
+                        <PlotRevealFrame key={card.uuid ?? `facedown-${index}`} card={card}>
                             <GameCard card={card} cardStyle={CardStyle.Plain} />
-                        </Box>
+                        </PlotRevealFrame>
                     ))}
                 </Box>
 

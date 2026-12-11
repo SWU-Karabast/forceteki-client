@@ -10,7 +10,8 @@ import { PopupSource } from '@/app/_components/_sharedcomponents/Popup/Popup.typ
 import useScreenOrientation from '@/app/_utils/useScreenOrientation';
 import { keyframes } from '@mui/system';
 import { OpponentResourceChoice } from '@/app/_constants/constants';
-import { cardsRevealedForPlot, isPassedPlotCard, plotRevealTileSx, PlotRevealBadge, PlotRevealPreview } from './PlotReveal';
+import { isPassedPlotCard } from '@/app/_components/_sharedcomponents/PlotReveal/plotRevealUtils';
+import { cardsRevealedForPlot, PlotRevealBadge, PlotRevealHighlight, PlotRevealPreview } from './PlotReveal';
 
 const badgeAppear = keyframes`
     0% {
@@ -93,7 +94,6 @@ const Resources: React.FC<IResourcesProps> = ({
             cursor: 'pointer',
             border: selectableResource ? '2px solid var(--selection-green)' : 'none',
             ...(!selectableResource && debugBorder('purple')),
-            ...(!selectableResource && plotCards.length > 0 && plotRevealTileSx(anyPlotCardPending)),
             '&:hover': {
                 background:
                     trayPlayer === connectedPlayer
@@ -193,6 +193,8 @@ const Resources: React.FC<IResourcesProps> = ({
             onMouseLeave={closePlotPreview}
             elevation={0}
         >
+            {/* the green outline of a resource that can be selected takes the place of this one */}
+            {!selectableResource && plotCards.length > 0 && <PlotRevealHighlight anyPending={anyPlotCardPending} />}
             <Box sx={styles.resourceBorderRight} />
             <Box sx={styles.resourceBorderLeft} />
             {opponentResourcePending && (
