@@ -71,6 +71,7 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
                         moderation: serverUser.moderation,
                         undoPopupSeenDate: serverUser.undoPopupSeenDate,
                         timerPopupSeenDate: serverUser.timerPopupSeenDate,
+                        featureFlags: serverUser.featureFlags,
                     });
                     // Fetch mod status
                     const modStatus = await import('@/app/_services/ServerApiService').then(m => m.ServerApiService.userIsModAsync());

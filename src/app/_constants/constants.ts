@@ -36,6 +36,19 @@ export const PlayerTicketingChannelUrl = 'https://discord.com/channels/122005775
 /** Discord's help article on verifying the email address of a Discord account. */
 export const DiscordVerifyEmailHelpUrl = 'https://support.discord.com/hc/en-us/articles/213219267-Resending-Verification-Email';
 
+/** Declared in the order the mod page lists roles. */
+export enum ServerRole {
+    Admin = 'admin',
+    Developer = 'developer',
+    Moderator = 'moderator',
+    Contributor = 'contributor',
+}
+
+/** The server's feature flags. Admins assign them from the mod page; `user.featureFlags` has the ones sent to the client. */
+export enum FeatureFlag {
+    FauxSunsAccess = 'fauxSunsAccess',
+}
+
 export enum GamesToWinMode {
     BestOfOne = 'bestOfOne',
     BestOfThree = 'bestOfThree',
@@ -103,10 +116,24 @@ export const LobbyFormatConfigs: IFormatModeConfig[] = [
     { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Open, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Limited, cardPools: [CardPool.Current, CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
-    ...(process.env.NODE_ENV === 'development'
-        ? [{ format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] }]
-        : []),
+    { format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
 ];
+
+/** Lobby formats only some users may create, with the feature flag that lets them. The server refuses them to everyone else. */
+const LobbyFormatFeatureFlags: Partial<Record<SwuGameFormat, FeatureFlag>> = {
+    [SwuGameFormat.FauxSuns]: FeatureFlag.FauxSunsAccess,
+};
+
+/**
+ * The lobby formats this user may create: every one in `LobbyFormatConfigs` that needs no feature flag, or whose flag
+ * is on for them. In development every flag counts as on, as it does on a local server with no database.
+ */
+export function getLobbyFormatConfigs(featureFlags?: Partial<Record<FeatureFlag, boolean>>): IFormatModeConfig[] {
+    return LobbyFormatConfigs.filter((config) => {
+        const flag = LobbyFormatFeatureFlags[config.format];
+        return !flag || process.env.NODE_ENV === 'development' || featureFlags?.[flag] === true;
+    });
+}
 
 export const QueueFormatConfigs: IFormatModeConfig[] = [
     { format: SwuGameFormat.Premier, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },

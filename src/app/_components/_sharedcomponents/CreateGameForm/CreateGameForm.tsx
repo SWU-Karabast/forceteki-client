@@ -20,7 +20,7 @@ import { fetchDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
 import {
     IDeckValidationFailures
 } from '@/app/_validators/DeckValidation/DeckValidationTypes';
-import { SwuGameFormat, SupportedDeckSources, GamesToWinMode, LobbyFormatConfigs, IMatchConfiguration, DefaultFormat, CardPool, getFormatsFromConfig, getFormatConfig } from '@/app/_constants/constants';
+import { SwuGameFormat, SupportedDeckSources, GamesToWinMode, getLobbyFormatConfigs, IMatchConfiguration, DefaultFormat, CardPool, getFormatsFromConfig, getFormatConfig } from '@/app/_constants/constants';
 import { getDeckFetchErrorContent } from '@/app/_utils/deckFetchErrorContent';
 import { parseInputAsDeckData } from '@/app/_utils/checkJson';
 import { StoredDeck } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
@@ -98,8 +98,8 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
     const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
 
-    const formatConfigs = LobbyFormatConfigs;
-    const formats = getFormatsFromConfig(formatConfigs);
+    const formatConfigs = useMemo(() => getLobbyFormatConfigs(user?.featureFlags), [user?.featureFlags]);
+    const formats = useMemo(() => getFormatsFromConfig(formatConfigs), [formatConfigs]);
     const lobbyConfig: IMatchConfiguration = useMemo(() => {
         const valueOrDefault = <TValue,>(value: TValue, values: TValue[], defaultValue: TValue) => {
             return values.includes(value) ? value : defaultValue;

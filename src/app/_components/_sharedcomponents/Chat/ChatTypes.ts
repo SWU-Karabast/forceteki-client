@@ -33,7 +33,26 @@ export interface IPlayerChatMessage {
 // Player chat message array: first element is player info, rest is message content
 export type IPlayerChatMessageArray = [IPlayerChatMessage, ...(string | number)[]];
 
-export type IChatMessageContent = IAlertMessage | IPlayerChatMessageArray | (IChatObject | string | number)[];
+/** What a {@link IRedactedMessage} stands in for. Mirrors forceteki's `SpectatorRedactedContent`. */
+export enum RedactedContent {
+
+    /** A chat message one player sent the other. */
+    PlayerChat = 'playerChat',
+}
+
+/**
+ * Stands in for a message a spectator may not see, such as the players' chat, at the same place in the game log,
+ * so the log stays in step by position. Nothing is shown for it. The server's type is the whole entry,
+ * `ISpectatorRedactedMessage` in forceteki's `server/gamenode/SpectatorView.ts`; this is its `message`.
+ */
+export interface IRedactedMessage {
+    redacted: RedactedContent;
+}
+
+export type IChatMessageContent = IAlertMessage | IPlayerChatMessageArray | IRedactedMessage | (IChatObject | string | number)[];
+
+export const isRedactedMessage = (message: IChatMessageContent | undefined): message is IRedactedMessage =>
+    !!message && !Array.isArray(message) && 'redacted' in message;
 
 export interface IChatEntry {
     date: string;
