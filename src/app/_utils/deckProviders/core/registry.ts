@@ -14,6 +14,7 @@ import { SwucardhubDeckProvider } from '../SwucardhubDeckProvider';
 import { SwuCompetitiveHubDeckProvider } from '../SwuCompetitiveHubDeckProvider';
 import { SwudbDeckProvider } from '../SwudbDeckProvider';
 import { SwurecDeckProvider } from '../SwurecDeckProvider';
+import { SwuholocronDeckProvider } from '../SwuholocronDeckProvider';
 import { TcgbeaverDeckProvider } from '../TcgbeaverDeckProvider';
 import { SwuforgeDeckProvider } from '../SwuforgeDeckProvider';
 import { SwumetastatsDeckProvider } from '../SwumetastatsDeckProvider';
@@ -57,6 +58,7 @@ const providers: readonly DeckProviderBase[] = [
     new SwuCompetitiveHubDeckProvider(),
     new SwurecDeckProvider(),
     new TcgbeaverDeckProvider(),
+    new SwuholocronDeckProvider(),
 ];
 
 /**
