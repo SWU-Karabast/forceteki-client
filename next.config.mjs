@@ -3,6 +3,10 @@ const nextConfig = {
     images: {
         domains: ['karabast-data.s3.amazonaws.com'],
     },
+    experimental: {
+        // runs src/instrumentation.ts at server startup, which loads the stored secrets (see SecretsStorage.ts)
+        instrumentationHook: true,
+    },
     eslint: {
         // TODO: re-enable linting if we can get vscode to do auto-fixes like with the BE repo setup
         ignoreDuringBuilds: true,
