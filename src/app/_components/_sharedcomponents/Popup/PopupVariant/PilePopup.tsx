@@ -15,8 +15,10 @@ import {
 } from '../Popup.styles';
 import { PilePopup, PopupButton } from '../Popup.types';
 import { useGame } from '@/app/_contexts/Game.context';
-import { CardStyle } from '../../Cards/CardTypes';
+import { CardStyle, ICardData } from '../../Cards/CardTypes';
 import RichText from '../../RichText/RichText';
+import PlotRevealFrame from '../../PlotReveal/PlotRevealFrame';
+import { isPassedPlotCard } from '../../PlotReveal/plotRevealUtils';
 
 interface ButtonProps {
     data: PilePopup;
@@ -39,27 +41,55 @@ export const gridContainerStyle = {
     padding: '10px',
 };
 
+/**
+ * A player's resources as they are now, if this is the popup for them. The popup is given its cards when it opens,
+ * and a player can leave their own or their opponent's resources open while the game goes on.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const liveResourceCards = (gameState: any, popupUuid: string): ICardData[] | undefined => {
+    const playerId = Object.keys(gameState?.players ?? {}).find((id) => popupUuid === `${id}-resources`);
+    return playerId ? gameState.players[playerId].cardPiles.resources : undefined;
+};
+
 export const PilePopupModal = ({ data }: ButtonProps) => {
     const { closePopup } = usePopup();
-    const { sendGameMessage } = useGame();
+    const { sendGameMessage, gameState } = useGame();
 
     const [isMinimized, setIsMinimized] = useState(false);
+
+    const cards = liveResourceCards(gameState, data.uuid) ?? data.cards;
+    const anyRevealedForPlot = cards.some((card) => card.revealedForPlot);
+    const anyPassedForPlot = cards.some(isPassedPlotCard);
 
     const renderPopupContent = () => {
         if (isMinimized) return null;
         return (
             <>
+                {anyRevealedForPlot &&
+                    <RichText
+                        text={
+                            'The highlighted cards are revealed to be played using {keyword:plot}.' +
+                            (anyPassedForPlot ? ' The dimmed ones were passed on.' : '')
+                        }
+                        sx={subtitleStyle}
+                        component={Typography}
+                    />
+                }
+
                 <Box
                     sx={gridContainerStyle}
                 >
-                    {data.cards.map((card, index) => (
-                        <Box key={index}>
+                    {cards.map((card, index) => (
+                        // the list follows the game, so a card can leave from the middle of it, and keying on the
+                        // card keeps the next one from taking its hover state. A face-down card is sent without a
+                        // uuid, and has no preview to keep.
+                        <PlotRevealFrame key={card.uuid ?? `facedown-${index}`} card={card}>
                             <GameCard card={card} cardStyle={CardStyle.Plain} />
-                        </Box>
+                        </PlotRevealFrame>
                     ))}
                 </Box>
 
-                {data.cards.length === 0 && <Typography>No cards to display</Typography>}
+                {cards.length === 0 && <Typography>No cards to display</Typography>}
 
                 <Box sx={footerStyle}>
                     { data.buttons !== null ? 

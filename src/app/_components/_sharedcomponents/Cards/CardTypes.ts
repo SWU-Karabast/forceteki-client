@@ -1,4 +1,5 @@
 import { DeckSource } from '@/app/_utils/fetchDeckData';
+import type { PlotRevealStatus } from '@/app/_constants/constants';
 
 export interface IOngoingEffectSourceSummary {
     setId: ICardSetId;
@@ -89,6 +90,9 @@ export interface ICardData {
     clonedCardId?: ICardSetId;
     clonedCardName?: string;
     blockedFromPlayReason?: string;
+
+    /** Set on a resource its controller has revealed to play using Plot, for as long as it stays revealed; everyone is sent it face up */
+    revealedForPlot?: PlotRevealStatus;
 }
 
 export interface IServerCardData {

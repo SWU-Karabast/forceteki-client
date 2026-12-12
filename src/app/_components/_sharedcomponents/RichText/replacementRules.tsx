@@ -1,5 +1,7 @@
 import { rgbToHex } from '@mui/material/styles';
 import React from 'react';
+// read directly rather than from the ThemeProvider: the rules render plain spans, outside any component
+import { theme } from '@/app/_theme/theme';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -108,7 +110,7 @@ export const resourceReplacementRule: TextReplacementRule = {
 const keywordBaseStyle: React.CSSProperties = {
     fontFamily: 'var(--font-barlow), sans-serif',
     fontWeight: 900,
-    color: '#e4951e'
+    color: theme.palette.keyword.main,
 };
 
 const keywordSmallStyle: React.CSSProperties = {

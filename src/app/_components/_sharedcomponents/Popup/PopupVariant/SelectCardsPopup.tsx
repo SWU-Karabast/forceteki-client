@@ -1,6 +1,6 @@
 
-import { Box, Button, IconButton, Typography } from '@mui/material';
-import { MouseEvent, useState } from 'react';
+import { Box, Button, Divider, IconButton, Typography } from '@mui/material';
+import { Fragment, MouseEvent, useState } from 'react';
 import {
     containerStyle,
     headerStyle,
@@ -82,7 +82,11 @@ const styles = {
     },
     invalidCard: {
         filter: 'brightness(0.5)',
-    }
+    },
+    confirmDivider: {
+        borderColor: 'rgba(255, 255, 255, 0.35)',
+        marginY: '0.25rem',
+    },
 }
 
 export const SelectCardsPopupModal = ({ data }: ButtonProps) => {
@@ -165,17 +169,23 @@ export const SelectCardsPopupModal = ({ data }: ButtonProps) => {
                 ) : (
                     <Box sx={styles.actionFooter}>
                         {data.buttons.map((button, index) =>
-                            <Button
-                                key={`${button.arg}:${index}`}
-                                sx={perCardButtonStyle}
-                                variant="contained"
-                                disabled={button.disabled}
-                                onClick={() => {
-                                    sendGameMessage([button.command, button.arg, data.uuid]);
-                                }}
-                            >
-                                {button.text}
-                            </Button>
+                            <Fragment key={`${button.arg}:${index}`}>
+                                {/* the button that confirms the cards chosen stands apart from any before it, which
+                                    complete the prompt on their own (Reveal None and Reveal All, before Reveal) */}
+                                {index > 0 && button.arg === 'done' && (
+                                    <Divider orientation="vertical" flexItem sx={styles.confirmDivider} />
+                                )}
+                                <Button
+                                    sx={perCardButtonStyle}
+                                    variant="contained"
+                                    disabled={button.disabled}
+                                    onClick={() => {
+                                        sendGameMessage([button.command, button.arg, data.uuid]);
+                                    }}
+                                >
+                                    {button.text}
+                                </Button>
+                            </Fragment>
                         )}
                     </Box>
                 )}
