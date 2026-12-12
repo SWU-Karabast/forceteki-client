@@ -31,7 +31,9 @@ export class ServerApiService {
                 ...options,
                 credentials: 'include', // Include cookies in cross-origin requests
                 headers: {
-                    'Content-Type': 'application/json',
+                    // only on a request with a body: on a GET it describes nothing, and it makes the browser send a
+                    // preflight request before every cross-origin one
+                    ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
                     ...options?.headers,
                 },
             });
