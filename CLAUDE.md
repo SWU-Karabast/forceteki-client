@@ -109,16 +109,19 @@ no-op in development.
 ### Secrets storage
 
 Server-side secrets (NextAuth, the OAuth clients, SWUStats/SWUBase, `INTRASERVICE_SECRET`) are read from
-`process.env` as usual. In production they come from a JSON bundle in AWS Secrets Manager: `src/instrumentation.ts`
-runs `loadStoredSecretsAsync` (`_services/SecretsStorage.ts`) once at server startup, which copies the keys in
-`SECRETS_STORAGE_KEYS` into `process.env` before any request is handled. It runs only when `SECRETS_STORAGE_ID`
-names the bundle, so local development reads `.env.local` and never touches AWS. AWS access, for this and for S3,
-comes from the Amplify compute role, never from keys in env vars.
+`process.env`. In production they come from a JSON bundle in AWS Secrets Manager: `ensureStoredSecretsAsync`
+(`_services/SecretsStorage.ts`) copies the keys in `SECRETS_STORAGE_KEYS` into `process.env`, once per server
+instance. It loads the bundle only when `SECRETS_STORAGE_ID` names it, so local development reads `.env.local` and
+never touches AWS. AWS access, for this and for S3, comes from the Amplify compute role, never from keys in env vars.
 
+- **Await `ensureStoredSecretsAsync()` before reading one of these keys, inside the request that needs it.** Never
+  read one at module level, or load the bundle at server startup (`instrumentation.ts`): on Amplify the compute
+  role's credentials are missing then, so the load fails. For NextAuth, use `getAuthOptionsAsync()`.
 - **A new server secret** needs its key added to `SECRETS_STORAGE_KEYS` and to the bundle. The allowlist is
   deliberate: the bundle is shared with the backend and holds values this app must not load, including AWS keys that
   would replace the compute role.
-- The loader never throws and never logs values, only key names. A failure leaves the environment as it was.
+- The loader never throws and never logs values, only key names. A failure leaves the environment as it was, and a
+  later request tries again.
 - `NEXT_PUBLIC_*` values are compiled into the browser bundle at build time, so they stay ordinary build env vars.
 
 ### Server settings / maintenance

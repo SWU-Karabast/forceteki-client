@@ -1,5 +1,7 @@
 'use server'
 
+import { ensureStoredSecretsAsync } from '@/app/_services/SecretsStorage';
+
 function getBaseKarabastUrl(): string {
     return process.env.NODE_ENV === 'development'
         ? 'http://localhost:3000'
@@ -7,6 +9,8 @@ function getBaseKarabastUrl(): string {
 }
 
 export async function getSwuStatsAuthUrl(): Promise<string> {
+    await ensureStoredSecretsAsync();
+
     const params = new URLSearchParams({
         response_type: 'code',
         client_id: process.env.SWUSTATS_CLIENT_ID!,
@@ -18,6 +22,8 @@ export async function getSwuStatsAuthUrl(): Promise<string> {
 }
 
 export async function getSwubaseAuthUrl(userId: string): Promise<string> {
+    await ensureStoredSecretsAsync();
+
     if (!process.env.SWUBASE_CLIENT_ID) {
         throw new Error('SWUBASE_CLIENT_ID is not set');
     }
