@@ -1,6 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
-import { authOptions } from '@/app/_utils/auth';
+import { getAuthOptionsAsync } from '@/app/_utils/auth';
+import { ensureStoredSecretsAsync } from '@/app/_services/SecretsStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,8 @@ export async function GET(req: Request) {
     }
 
     try {
-        const session = await getServerSession(authOptions);
+        await ensureStoredSecretsAsync();
+        const session = await getServerSession(await getAuthOptionsAsync());
         if (!session?.jwtToken || !linkedUserId) {
             throw new Error('No valid user session');
         }

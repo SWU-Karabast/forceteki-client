@@ -1,6 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
-import { authOptions } from '@/app/_utils/auth';
+import { getAuthOptionsAsync } from '@/app/_utils/auth';
+import { ensureStoredSecretsAsync } from '@/app/_services/SecretsStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,6 @@ const CONFIG = {
         redirectUri: process.env.NODE_ENV === 'development'
             ? 'http://localhost:3000/api/swustats'
             : 'https://karabast.net/api/swustats',
-        clientId: process.env.SWUSTATS_CLIENT_ID,
-        clientSecret: process.env.SWUSTATS_CLIENT_SECRET,
     },
     redirects: {
         success: '/Preferences?swustats=success',
@@ -37,8 +36,9 @@ export async function GET(req: Request) {
     }
 
     try {
+        await ensureStoredSecretsAsync();
         // This is the only way we can get the user session
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession(await getAuthOptionsAsync());
         if (!session?.jwtToken) {
             throw new Error('No valid user session');
         }

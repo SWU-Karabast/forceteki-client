@@ -1,8 +1,8 @@
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 
 // The server-side values this app reads from process.env. In production they come from a JSON bundle in AWS
-// Secrets Manager, loaded once at startup by src/instrumentation.ts. Only these keys are copied: the bundle is shared
-// with the backend and holds values this app must not have, including AWS keys that would replace the compute role.
+// Secrets Manager, loaded by ensureStoredSecretsAsync. Only these keys are copied: the bundle is shared with the
+// backend and holds values this app must not have, including AWS keys that would replace the compute role.
 export const SECRETS_STORAGE_KEYS = [
     'NEXTAUTH_SECRET',
     'GOOGLE_CLIENT_ID',
@@ -17,24 +17,64 @@ export const SECRETS_STORAGE_KEYS = [
 
 const SECRETS_STORAGE_REGION = 'us-east-1';
 
+// A request waits for the load, so it must not hang, and a failing one must not be repeated for every request
+const FETCH_TIMEOUT_MS = 5000;
+const RETRY_DELAY_MS = 10000;
+
 export type FetchStoredSecrets = (storageId: string) => Promise<string | undefined>;
 
 async function fetchFromSecretsManagerAsync(storageId: string): Promise<string | undefined> {
     const client = new SecretsManagerClient({ region: SECRETS_STORAGE_REGION });
-    const result = await client.send(new GetSecretValueCommand({ SecretId: storageId }));
+    const result = await client.send(
+        new GetSecretValueCommand({ SecretId: storageId }),
+        { abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+    );
     return result.SecretString;
+}
+
+interface ISecretsLoad {
+    finished: Promise<void>;
+
+    /** Set once the load has failed: when the next call may try again */
+    retryAt?: number;
+}
+
+// Next.js bundles pages, route handlers and server actions separately, each with its own copy of this module, so the
+// load they share has to live outside it
+const shared = globalThis as typeof globalThis & { storedSecretsLoad?: ISecretsLoad };
+
+/**
+ * Makes the stored secrets available in process.env. Await it before reading any of SECRETS_STORAGE_KEYS, and only
+ * while handling a request: on Amplify the compute role's credentials are missing at server startup. The bundle is
+ * loaded once per server instance, and again only after a failure. Never throws (see loadStoredSecretsAsync).
+ */
+export function ensureStoredSecretsAsync(fetchSecrets: FetchStoredSecrets = fetchFromSecretsManagerAsync): Promise<void> {
+    const previous = shared.storedSecretsLoad;
+    if (previous && (previous.retryAt === undefined || Date.now() < previous.retryAt)) {
+        return previous.finished;
+    }
+
+    const load: ISecretsLoad = {
+        finished: loadStoredSecretsAsync(fetchSecrets).then((succeeded) => {
+            if (!succeeded) {
+                load.retryAt = Date.now() + RETRY_DELAY_MS;
+            }
+        }),
+    };
+    shared.storedSecretsLoad = load;
+    return load.finished;
 }
 
 /**
  * Copies the allowlisted keys from the bundle named by SECRETS_STORAGE_ID into process.env, replacing any value already
  * there. Does nothing when SECRETS_STORAGE_ID is not set, as in local development. Never throws: after any failure the
- * server keeps the environment variables it has. Logs key names only, never values.
+ * server keeps the environment variables it has. Logs key names only, never values. Returns false if the load failed.
  */
-export async function loadStoredSecretsAsync(fetchSecrets: FetchStoredSecrets = fetchFromSecretsManagerAsync): Promise<void> {
+export async function loadStoredSecretsAsync(fetchSecrets: FetchStoredSecrets): Promise<boolean> {
     const storageId = process.env.SECRETS_STORAGE_ID;
     if (!storageId) {
         console.log('[SecretsStorage] SECRETS_STORAGE_ID is not set, using environment variables only');
-        return;
+        return true;
     }
 
     try {
@@ -80,9 +120,12 @@ export async function loadStoredSecretsAsync(fetchSecrets: FetchStoredSecrets = 
         if (missing.length > 0) {
             console.error(`[SecretsStorage] Missing from ${storageId}, environment variables kept: ${missing.join(', ')}`);
         }
+
+        return true;
     } catch (error) {
         // only the name: a JSON parse error's message can quote part of the bundle
         const name = error instanceof Error ? error.name : 'UnknownError';
         console.error(`[SecretsStorage] Failed to load ${storageId}, using environment variables only: ${name}`);
+        return false;
     }
 }
