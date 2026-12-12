@@ -60,7 +60,10 @@ export const clickDisplayedCard = (promptState: any, cardUuid: string) => {
     fireEvent.click(image);
 };
 
-/** The buttons along the bottom of a prompt popup, by their text, in order (leaving out the one that minimizes it) */
-export const promptButtonTexts = (root: ParentNode = document) => Array.from(root.querySelectorAll('button'))
-    .filter((button) => button.getAttribute('aria-label') !== 'minimize')
-    .map((button) => button.textContent);
+/**
+ * The buttons along the bottom of a prompt popup, by their text, in order (leaving out the one that minimizes it), with
+ * '|' where a divider sets one apart
+ */
+export const promptButtonTexts = (root: ParentNode = document) => Array.from(root.querySelectorAll('button, [role="separator"]'))
+    .filter((element) => element.getAttribute('aria-label') !== 'minimize')
+    .map((element) => (element.getAttribute('role') === 'separator' ? '|' : element.textContent));

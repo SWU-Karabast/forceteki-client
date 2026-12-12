@@ -11,11 +11,16 @@ describe('Plot reveal', () => {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const promptStateOf = (state: any) => state.players[Object.keys(state.players)[0]].promptState;
+    const revealButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Reveal' });
 
-    it('sends the card the player chooses to reveal, then Reveal, which reads Reveal None until a card is chosen', () => {
+    it('sends the card the player chooses to reveal, then Reveal, which is set apart and disabled until a card is chosen', () => {
         const { sent, receive } = renderGameState(<PromptPopup />, choosing.state, choosing.participant);
 
-        expect(promptButtonTexts(), 'with nothing chosen').toEqual(['Reveal None', 'Reveal All']);
+        // no button changes or moves as the player chooses
+        expect(promptButtonTexts(), 'with nothing chosen').toEqual(['Reveal None', 'Reveal All', '|', 'Reveal']);
+        expect(revealButton().disabled, 'with nothing chosen').toBe(true);
+        fireEvent.click(revealButton());
+        expect(sent, 'a click on the disabled Reveal').not.toHaveBeenCalled();
 
         // the card is the one player1 chose
         const [, chosenCard] = choosing.send[0] as [string, string];
@@ -24,9 +29,10 @@ describe('Plot reveal', () => {
 
         sent.mockClear();
         receive(chosen.state);
-        expect(promptButtonTexts(), 'with a card chosen').toEqual(['Reveal', 'Reveal All']);
+        expect(promptButtonTexts(), 'with a card chosen').toEqual(['Reveal None', 'Reveal All', '|', 'Reveal']);
+        expect(revealButton().disabled, 'with a card chosen').toBe(false);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
+        fireEvent.click(revealButton());
         expect(sent.mock.calls.map(([message]) => message)).toEqual(chosen.send);
 
         receive(waiting.state);
