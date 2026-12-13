@@ -7,6 +7,7 @@ import {
     checkSwuStatsLinkStatus,
     ISwuStatsDeckItem 
 } from '@/app/_utils/ServerAndLocalStorageUtils';
+import { isAnonymousBestOfThreeAllowed } from '@/app/_utils/bestOfThreeAccess';
 import { useUser } from '@/app/_contexts/User.context';
 import { useErrorScreen } from '@/app/_contexts/ErrorScreen.context';
 import { useSession } from 'next-auth/react';
@@ -141,9 +142,7 @@ export const useDeckManagement = (): IDeckManagementState => {
     }, []);
 
     // Bo3 is only allowed for logged-in users, but in dev mode we allow it unless explicitly blocked
-    const isDev = process.env.NODE_ENV === 'development';
-    const blockBo3AnonLocal = process.env.NEXT_PUBLIC_FORCE_BLOCK_BO3_ANON_LOCAL === 'true';
-    const isBo3Allowed = (isDev && !blockBo3AnonLocal) || !!user;
+    const isBo3Allowed = isAnonymousBestOfThreeAllowed() || !!user;
 
     // Return effective gamesToWinMode: if Bo3 is not allowed, return Bo1 without modifying stored value
     // This preserves the user's preference during login race conditions
