@@ -27,6 +27,7 @@ import {
     IDeckValidationFailures,
     DeckValidationFailureReason,
 } from '@/app/_validators/DeckValidation/DeckValidationTypes';
+import { hasNonSideboardingError, sideboardingErrorText } from '@/app/_validators/DeckValidation/sideboardingErrors';
 import { ErrorModal } from '@/app/_components/_sharedcomponents/Error/ErrorModal';
 import { getDeckFetchErrorContent } from '@/app/_utils/deckFetchErrorContent';
 import { parseInputAsDeckData } from '@/app/_utils/checkJson';
@@ -136,14 +137,6 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         }
         clearErrorsFunc();
     }
-
-    const hasSomeNonSideboardingErrors = (deckErrors: IDeckValidationFailures): boolean => {
-        if (!deckErrors) return false;
-        return Object.keys(deckErrors).some(key =>
-            key !== DeckValidationFailureReason.MinMainboardSizeNotMet &&
-            key !== DeckValidationFailureReason.MaxSideboardSizeExceeded
-        );
-    };
 
     /** Imports the form's deck, or `testDeckJson` (the development-only test deck) when given. */
     const handleOnChangeDeck = async (testDeckJson?: string) => {
@@ -293,15 +286,15 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         if (deckErrors && Object.keys(deckErrors).length > 0) {
             // Show a short inline error message and store the full list
             setDisplayError(true);
-            if (hasSomeNonSideboardingErrors(connectedUser.deckErrors)) {
+            if (hasNonSideboardingError(connectedUser.deckErrors)) {
                 setError('Deck is invalid', connectedUser.deckErrors, 'Deck Validation Error','error');
             } else {
-                setError('Sideboarding restrictions not met');
+                setError(sideboardingErrorText);
             }
             setBlockError(true);
 
             // Only open modal if there are validation errors besides the two excluded types
-            if (hasSomeNonSideboardingErrors(deckErrors)) {
+            if (hasNonSideboardingError(deckErrors)) {
                 setModalOpen(true);
             } else {
                 setModalOpen(false);
@@ -313,14 +306,14 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
             setBlockError(false);
         }
         if (temporaryErrors && !deckImportErrorsSeen) {
-            if (hasSomeNonSideboardingErrors(temporaryErrors)) {
+            if (hasNonSideboardingError(temporaryErrors)) {
             // Only 'notImplemented' or no errors => clear them out
                 setDisplayError(true);
                 setError('Couldn\'t import. Deck is invalid.',temporaryErrors, 'Deck Validation Error', 'error');
                 setModalOpen(true);
             } else {
                 setDisplayError(true);
-                setError('Sideboarding restrictions not met');
+                setError(sideboardingErrorText);
                 setModalOpen(false);
             }
         }
@@ -658,10 +651,10 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
                                         if (connectedUser?.deckErrors && Object.keys(connectedUser.deckErrors).length > 0) {
                                             setDisplayError(true);
 
-                                            if (hasSomeNonSideboardingErrors(connectedUser.deckErrors)) {
+                                            if (hasNonSideboardingError(connectedUser.deckErrors)) {
                                                 setError('Deck is invalid', connectedUser.deckErrors, 'Deck Validation Error','error');
                                             } else {
-                                                setError('Sideboarding restrictions not met');
+                                                setError(sideboardingErrorText);
                                             }
                                         } else {
                                             setDisplayError(false);
