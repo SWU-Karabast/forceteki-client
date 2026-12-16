@@ -98,7 +98,11 @@ Run `python process_cards.py --help` for the full list of options.
      and downloads each card's full-resolution `cardImage` (and
      `reverse.cardImage` for leaders) by `cardNumber`. Reprints matter:
      the engine gives each card its newest printing as its `setId`, so a
-     reprint's slot is the image games show. Cards (or whole sets, such
+     reprint's slot is the image games show. FFG stores many leader
+     sides and bases sideways, as portrait images; the script turns any
+     such face a quarter turn clockwise as it saves it, so the later
+     stages, which tell landscape faces by their shape, see it as
+     swudb's English one. Cards (or whole sets, such
      as a set in preview) not yet present in FFG are simply skipped at
      this stage; the fallback stage fills the gaps. The set and variant
      ids are cached in `card-images/ffg-ids.json`, so only the first run

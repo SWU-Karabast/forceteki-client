@@ -18,7 +18,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 from urllib.parse import urlencode
 
 import boto3
@@ -294,7 +294,7 @@ _FFG_IDS_FROM_DISK = False
 _FFG_PRINTINGS_CACHE: dict[tuple[str, str], list[dict]] = {}
 
 # Module-level cache: {(set_code, locale): {card_number: {"front_url", "back_url"}}}.
-_FFG_INDEX_CACHE: dict[tuple[str, str], dict[int, dict[str, Optional[str]]]] = {}
+_FFG_INDEX_CACHE: dict[tuple[str, str], dict[int, dict[str, Any]]] = {}
 
 # Printing types that are a set's own copy of a card. "Variant" printings
 # (other treatments of the same set number) are excluded by the Standard
@@ -473,13 +473,17 @@ def _ffg_fetch_set_printings(session: requests.Session, set_code: str, locale: s
     return printings
 
 
-def _ffg_is_token(printing: dict) -> bool:
+def _ffg_type_slugs(printing: dict) -> list[str]:
     types = ((printing.get("card") or {}).get("types")) or []
-    return any("token" in str((t or {}).get("slug", "")).lower() for t in types if isinstance(t, dict))
+    return [str(t.get("slug", "")).lower() for t in types if isinstance(t, dict)]
 
 
-def _ffg_index(session: requests.Session, set_code: str, locale: str) -> dict[int, dict[str, Optional[str]]]:
-    """Fetch (and cache) `{cardNumber -> {front_url, back_url}}` for (set, locale).
+def _ffg_is_token(printing: dict) -> bool:
+    return any("token" in slug for slug in _ffg_type_slugs(printing))
+
+
+def _ffg_index(session: requests.Session, set_code: str, locale: str) -> dict[int, dict[str, Any]]:
+    """Fetch (and cache) `{cardNumber -> {front_url, back_url, is_base}}` for (set, locale).
 
     Built from the set's Standard printings, originals and reprints alike.
     Normally called for non-English locales, but is also invoked with
@@ -494,14 +498,16 @@ def _ffg_index(session: requests.Session, set_code: str, locale: str) -> dict[in
 
     `front_url` is the printing's `cardImage`, `back_url` its
     `reverse.cardImage` (only double-sided cards have one). For a leader the
-    front is the landscape leader side and the back the portrait unit side;
-    `_download_card_ffg` maps them onto the swudb-style file names.
+    front is the leader side and the back the unit side;
+    `_download_card_ffg` maps them onto the swudb-style file names and turns
+    the landscape faces upright. `is_base` marks base cards, which are
+    landscape too.
     """
     key = (set_code, locale)
     if key in _FFG_INDEX_CACHE:
         return _FFG_INDEX_CACHE[key]
 
-    index: dict[int, dict[str, Optional[str]]] = {}
+    index: dict[int, dict[str, Any]] = {}
     for printing in _ffg_set_printings(session, set_code, locale):
         card_number = printing.get("cardNumber")
         if not isinstance(card_number, int) or _ffg_is_token(printing):
@@ -518,7 +524,11 @@ def _ffg_index(session: requests.Session, set_code: str, locale: str) -> dict[in
             print(f"! FFG lists two standard printings of {set_code} #{card_number}"
                   f" ({locale}); keeping the first")
             continue
-        index[card_number] = {"front_url": front, "back_url": back}
+        index[card_number] = {
+            "front_url": front,
+            "back_url": back,
+            "is_base": "base" in _ffg_type_slugs(printing),
+        }
 
     _FFG_INDEX_CACHE[key] = index
     print(f"… FFG index built: set={set_code} locale={locale} cards={len(index)}")
@@ -543,6 +553,24 @@ def _ffg_token_index(session: requests.Session, set_code: str, locale: str) -> d
 
 
 # ──────────────────────────── Stage: Download ─────────────────────────────
+
+def _ffg_make_landscape(path: Path, locale: str) -> None:
+    """Turn a saved FFG image of a landscape face upright, if it is sideways.
+
+    FFG stores many leader sides and bases as portrait images, the card
+    turned a quarter turn anticlockwise, where swudb serves them landscape.
+    Any of those faces saved portrait is turned clockwise in place. The
+    resize and truncate stages tell a landscape face by its shape, and the
+    client shows it as is, so it must be saved the right way up. An image
+    that is already landscape is left untouched.
+    """
+    with Image.open(path) as im:
+        if im.height <= im.width:
+            return
+        upright = im.transpose(Image.Transpose.ROTATE_270)  # quarter turn clockwise
+    upright.save(path, format="PNG")
+    vprint(f"↻ turned upright: {locale}/{path.name}")
+
 
 def _save_response(response: requests.Response, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -730,7 +758,7 @@ def _download_card_ffg(
     cfg: "Config",
     locale: str,
     card_number: int,
-    ffg_index: dict[int, dict[str, Optional[str]]],
+    ffg_index: dict[int, dict[str, Any]],
 ) -> bool:
     """Non-English: download from FFG using the prebuilt locale index.
 
@@ -770,8 +798,9 @@ def _download_card_ffg(
         if back_url:
             # Leader: FFG's front (cardImage) is the landscape leader side
             # and its back (reverse.cardImage) the portrait deployed-unit
-            # side. The S3 contract (which the client URL builder in
-            # forceteki-client/src/app/_utils/s3Utils.ts depends on) follows
+            # side; `_ffg_make_landscape` turns the leader side upright if
+            # FFG stores it sideways. The S3 contract (which the client URL
+            # builder in forceteki-client/src/app/_utils/s3Utils.ts depends on) follows
             # swudb: NNN.webp = portrait side (swudb's -portrait/-back URL),
             # NNN-base.webp = landscape leader side (shown while the leader
             # is in the base zone). So the back goes to NNN and the front
@@ -788,10 +817,15 @@ def _download_card_ffg(
             leader_primary_path = leader_secondary_path if landscape_double else save_path
             _save_response(back_resp, leader_primary_path)   # portrait (or 2nd landscape)
             _save_response(front_resp, leader_save_path)     # NNN-base.png <- front (leader side)
+            _ffg_make_landscape(leader_save_path, locale)
+            if landscape_double:
+                _ffg_make_landscape(leader_primary_path, locale)
             vprint(f"+ leader portrait: {locale}/{leader_primary_path.name}")
             vprint(f"+ leader base:     {locale}/{leader_save_path.name}")
         else:
             _save_response(front_resp, save_path)
+            if entry.get("is_base"):
+                _ffg_make_landscape(save_path, locale)
             vprint(f"+ {locale}/{save_path.name}")
         return True
 
