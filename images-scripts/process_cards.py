@@ -8,15 +8,18 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import hashlib
+import json
 import os
 import random
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
+from urllib.parse import urlencode
 
 import boto3
 import botocore
@@ -32,6 +35,13 @@ from botocore.exceptions import (
 )
 from PIL import Image, ImageFilter
 from tqdm import tqdm
+import urllib3.util.connection
+
+# Connect over IPv4 only. The FFG API host advertises IPv6 addresses that
+# don't accept connections from every network, and urllib3 tries each one
+# in turn before IPv4, stalling every new connection for minutes. Every
+# host this script talks to (FFG, its image CDN, swudb, S3) serves IPv4.
+urllib3.util.connection.HAS_IPV6 = False
 
 # ─────────────────────────── Output verbosity ─────────────────────────────
 #
@@ -70,9 +80,16 @@ DEFAULT_SET_CODE = "IC27"
 DEFAULT_SOURCE_URL = "https://swudb.com/images/cards/{set}/{n}.png"
 DEFAULT_TOKEN_SOURCE_URL = "https://swudb.com/images/cards/T{set}/{n}.png"
 
-# FFG card data API. Used to look up localized image URLs by (set, cardNumber)
-# for non-English locales. English never queries this.
-FFG_API_BASE = "https://admin.starwarsunlimited.com/api/cards"
+# FFG card database API (the backend of starwarsunlimited.com). Used to look
+# up localized image URLs by (set, cardNumber) for non-English locales, and
+# for English only with --ffg-en-fallback. It replaced the old
+# admin.starwarsunlimited.com API in December 2026.
+FFG_API_BASE = "https://back.starwarsunlimited.com/api/card-database"
+# A set's listing can be several MB (each printing embeds its full card
+# record), well beyond what HTTP_TIMEOUT allows for.
+FFG_LISTING_TIMEOUT = 120
+# The listing's largest page size; a set's standard printings fit in one page.
+FFG_PAGE_SIZE = 1000
 
 DEFAULT_BUCKET = "karabast-data"
 # `{set}` and `{locale}` are filled in at job-collection time.
@@ -261,83 +278,267 @@ def _get_with_retry(
 
 # ──────────────────────── FFG localized image index ───────────────────────
 
+# Ids the card database listing is queried with, read from its `/filters`
+# endpoint and cached on disk (`_ffg_ids_path`), since they are stable and
+# the lookups are slow. `_FFG_IDS["standard_variant"]` is the Standard
+# variant type (no Hyperspace, Showcase, foils, prestige or promos);
+# `_FFG_SET_IDS` maps set codes to set ids, as the listing filters sets by
+# id only; `_FFG_FILTER_SET_IDS` lists every set id, newest first.
+_FFG_IDS: dict[str, str] = {}
+_FFG_SET_IDS: dict[str, str] = {}
+_FFG_FILTER_SET_IDS: list[str] = []
+_FFG_IDS_LOADED = False
+_FFG_IDS_FROM_DISK = False
+
+# {(set_code, locale): the set's Standard printings in that locale, as listed}.
+_FFG_PRINTINGS_CACHE: dict[tuple[str, str], list[dict]] = {}
+
 # Module-level cache: {(set_code, locale): {card_number: {"front_url", "back_url"}}}.
 _FFG_INDEX_CACHE: dict[tuple[str, str], dict[int, dict[str, Optional[str]]]] = {}
+
+# Printing types that are a set's own copy of a card. "Variant" printings
+# (other treatments of the same set number) are excluded by the Standard
+# variant-type filter, and checked again here in case the filter is dropped.
+_FFG_SET_PRINTING_TYPES = ("standard", "reprint")  # printingType.slug of Original, Reprint
+_FFG_LISTING_GROUPS = ("leaders", "bases", "other")
+
+# Guards the caches above: token lookups can run from download worker
+# threads, and each set listing should be fetched only once.
+_FFG_LOCK = threading.RLock()
+
+
+def _ffg_listing(
+    session: requests.Session,
+    params: dict[str, object],
+) -> Optional[dict]:
+    """GET one page of the card database listing; None (after logging) on failure."""
+    url = f"{FFG_API_BASE}/cards?{urlencode(params)}"
+    r = _get_with_retry(session, url, timeout=FFG_LISTING_TIMEOUT)
+    if r is None or r.status_code != 200:
+        print(f"! FFG listing request failed (status={getattr(r, 'status_code', '?')}): {url}")
+        return None
+    return r.json()
+
+
+def _ffg_docs(body: dict) -> list[dict]:
+    return [p for group in _FFG_LISTING_GROUPS for p in (body.get(group) or {}).get("docs", [])]
+
+
+def _ffg_ids_path() -> Path:
+    return CACHE_ROOT / "ffg-ids.json"
+
+
+def _ffg_load_ids() -> None:
+    """Load the cached ids from disk once per run (a missing or unreadable file is ignored)."""
+    global _FFG_IDS_LOADED, _FFG_IDS_FROM_DISK
+    if _FFG_IDS_LOADED:
+        return
+    _FFG_IDS_LOADED = True
+    try:
+        cached = json.loads(_ffg_ids_path().read_text())
+        sets = {str(k): str(v) for k, v in (cached.get("sets") or {}).items()}
+        variant = cached.get("standard_variant")
+    except (OSError, ValueError, AttributeError):
+        return
+    if variant:
+        _FFG_IDS["standard_variant"] = str(variant)
+    _FFG_SET_IDS.update(sets)
+    _FFG_IDS_FROM_DISK = bool(variant or sets)
+
+
+def _ffg_save_ids() -> None:
+    try:
+        _ffg_ids_path().parent.mkdir(parents=True, exist_ok=True)
+        _ffg_ids_path().write_text(json.dumps(
+            {"standard_variant": _FFG_IDS.get("standard_variant"), "sets": _FFG_SET_IDS},
+            indent=2, sort_keys=True,
+        ))
+    except OSError as e:
+        print(f"! could not save FFG id cache {_ffg_ids_path()}: {e}")
+
+
+def _ffg_forget_ids() -> None:
+    """Drop the cached ids (memory and disk) so they are looked up afresh."""
+    global _FFG_IDS_FROM_DISK
+    _FFG_IDS.clear()
+    _FFG_SET_IDS.clear()
+    _FFG_FILTER_SET_IDS.clear()
+    _FFG_IDS_FROM_DISK = False
+    try:
+        _ffg_ids_path().unlink()
+    except OSError:
+        pass
+
+
+def _ffg_fetch_filters(session: requests.Session) -> None:
+    """Read the listing's filter options: the Standard variant id and every set id."""
+    url = f"{FFG_API_BASE}/filters?locale=en"
+    r = _get_with_retry(session, url, timeout=FFG_LISTING_TIMEOUT)
+    if r is None or r.status_code != 200:
+        raise SystemExit(f"! FFG filter options unavailable (status={getattr(r, 'status_code', '?')}): {url}")
+    body = r.json()
+    standard = [v["id"] for v in body.get("variantTypes", []) if v.get("value") == "standard"]
+    if len(standard) != 1:
+        raise SystemExit("! FFG filter options list no single 'standard' variant type; "
+                         "the API has changed and _ffg_set_printings needs updating")
+    _FFG_IDS["standard_variant"] = standard[0]
+    _FFG_FILTER_SET_IDS[:] = [s["id"] for s in body.get("sets", [])]
+    _ffg_save_ids()
+
+
+def _ffg_standard_variant(session: requests.Session) -> str:
+    _ffg_load_ids()
+    if "standard_variant" not in _FFG_IDS:
+        _ffg_fetch_filters(session)
+    return _FFG_IDS["standard_variant"]
+
+
+def _ffg_set_id(session: requests.Session, set_code: str) -> Optional[str]:
+    """Return the FFG ObjectId of the set with this code, or None if FFG has no such set.
+
+    The filter options name sets but don't give their codes, so sets are
+    looked up one at a time with a one-printing query (whose printing
+    carries `set.code`) until the code matches. The options list sets
+    newest first, so the usual target is found within a probe or two, and
+    every code found is cached on disk (`_ffg_ids_path`), so later runs
+    skip the lookup.
+    """
+    _ffg_load_ids()
+    if set_code in _FFG_SET_IDS:
+        return _FFG_SET_IDS[set_code]
+    if not _FFG_FILTER_SET_IDS:
+        _ffg_fetch_filters(session)
+    for set_id in _FFG_FILTER_SET_IDS:
+        if set_id in _FFG_SET_IDS.values():
+            continue
+        body = _ffg_listing(session, {
+            "locale": "en", "limit": 1, "page": 1,
+            "filters[sets]": set_id, "filters[printingType]": "all",
+        })
+        docs = _ffg_docs(body) if body is not None else []
+        if not docs:
+            continue
+        code = docs[0]["set"]["code"]
+        _FFG_SET_IDS[code] = set_id
+        _ffg_save_ids()
+        if code == set_code:
+            return set_id
+    print(f"! FFG has no set with code {set_code}; its non-English images will be English"
+          f" copies from the fallback stage. Sets FFG has: {', '.join(sorted(_FFG_SET_IDS))}")
+    return None
+
+
+def _ffg_set_printings(session: requests.Session, set_code: str, locale: str) -> list[dict]:
+    """Fetch (and cache) the set's Standard-variant printings in `locale`.
+
+    Cards and tokens are both looked up in this list, so it is fetched once
+    per (set, locale). Empty if FFG has no such set; partial (with a
+    warning) if a page fails. If it comes back empty although the set's id
+    came from the disk cache, the cache is dropped and the ids looked up
+    again once, so a stale id can't silently turn a set into English copies.
+    """
+    with _FFG_LOCK:
+        key = (set_code, locale)
+        if key not in _FFG_PRINTINGS_CACHE:
+            _ffg_load_ids()
+            id_from_disk = _FFG_IDS_FROM_DISK and set_code in _FFG_SET_IDS
+            printings = _ffg_fetch_set_printings(session, set_code, locale)
+            if not printings and id_from_disk:
+                print(f"  · FFG listing for set={set_code} locale={locale} is empty with cached ids;"
+                      f" looking the ids up again")
+                _ffg_forget_ids()
+                printings = _ffg_fetch_set_printings(session, set_code, locale)
+            _FFG_PRINTINGS_CACHE[key] = printings
+        return _FFG_PRINTINGS_CACHE[key]
+
+
+def _ffg_fetch_set_printings(session: requests.Session, set_code: str, locale: str) -> list[dict]:
+    printings: list[dict] = []
+    set_id = _ffg_set_id(session, set_code)
+    page = 1
+    while set_id is not None:
+        body = _ffg_listing(session, {
+            "locale": locale, "limit": FFG_PAGE_SIZE, "page": page,
+            "filters[sets]": set_id, "filters[printingType]": "all",
+            "filters[variantTypes]": _ffg_standard_variant(session),
+        })
+        if body is None:
+            print(f"! FFG listing incomplete for set={set_code} locale={locale} (page {page} failed)")
+            break
+        printings.extend(_ffg_docs(body))
+        page_count = max((body.get(group) or {}).get("totalPages", 1) for group in _FFG_LISTING_GROUPS)
+        if page >= page_count:
+            break
+        page += 1
+    return printings
+
+
+def _ffg_is_token(printing: dict) -> bool:
+    types = ((printing.get("card") or {}).get("types")) or []
+    return any("token" in str((t or {}).get("slug", "")).lower() for t in types if isinstance(t, dict))
 
 
 def _ffg_index(session: requests.Session, set_code: str, locale: str) -> dict[int, dict[str, Optional[str]]]:
     """Fetch (and cache) `{cardNumber -> {front_url, back_url}}` for (set, locale).
 
-    Hits the FFG API filtered by `expansion.code` and `locale`. Uses
-    pageSize=100 so most sets fit in one or two pages. Normally called for
-    non-English locales, but is also invoked with locale='en' when
-    `--ffg-en-fallback` is set so swudb gaps can be filled from FFG.
+    Built from the set's Standard printings, originals and reprints alike.
+    Normally called for non-English locales, but is also invoked with
+    locale='en' when `--ffg-en-fallback` is set so swudb gaps can be filled
+    from FFG.
+
+    Reprints are included: a reprint is the set's own printing of a card,
+    numbered in the set, and the engine gives a card its newest printing as
+    its setId, so a reprint's slot is the image games show. Tokens are left
+    out: their numbers can collide with a real card's in the same set, and
+    they are downloaded by id in token mode (`_ffg_token_index`).
+
+    `front_url` is the printing's `cardImage`, `back_url` its
+    `reverse.cardImage` (only double-sided cards have one). For a leader the
+    front is the landscape leader side and the back the portrait unit side;
+    `_download_card_ffg` maps them onto the swudb-style file names.
     """
     key = (set_code, locale)
     if key in _FFG_INDEX_CACHE:
         return _FFG_INDEX_CACHE[key]
 
     index: dict[int, dict[str, Optional[str]]] = {}
-    page = 1
-    while True:
-        url = (
-            f"{FFG_API_BASE}"
-            f"?filters[expansion][code]={set_code}"
-            f"&locale={locale}"
-            f"&pagination[page]={page}"
-            f"&pagination[pageSize]=100"
-        )
-        r = _get_with_retry(session, url)
-        if r is None or r.status_code != 200:
-            print(f"! FFG index fetch failed for set={set_code} locale={locale} page={page}"
-                  f" (status={getattr(r, 'status_code', '?')}); index will be partial")
-            break
-        body = r.json()
-        for entry in body.get("data", []) or []:
-            attrs = entry.get("attributes", {}) or {}
-            card_number = attrs.get("cardNumber")
-            if not isinstance(card_number, int):
-                continue
-            # Skip non-original printings. The FFG API returns variants
-            # alongside the base printing they're derived from
-            # (Hyperspace, Showcase, Prerelease Promo, Weekly Play / OP /
-            # event, Reprint, and the "token variants of upgrades" that
-            # ship with newer sets like JTL's TIE Fighter / X-Wing
-            # tokens). Variant subsets renumber from 1, so e.g. a Luke
-            # Skywalker prerelease promo with cardNumber=1 collides with
-            # the real cardNumber=1 leader of every set (Director Krennic
-            # in SOR, etc.) and last-write-wins clobbers it. The
-            # schema-canonical "is this the original?" signal is
-            # variantOf: originals have variantOf.data == null; every
-            # variant points back at its parent via
-            # variantOf.data.attributes.cardNumber.
-            variant_of = ((attrs.get("variantOf") or {}).get("data"))
-            if variant_of is not None:
-                continue
-            # Belt-and-braces: skip standalone Token-typed entries too.
-            # LOF's "Force" token is type.value="Token" with
-            # variantOf=null (it isn't a variant of anything), and within
-            # a set its cardNumber collides with a real card (LOF #3
-            # Ahsoka). JTL's TIE Fighter / X-Wing tokens are caught by
-            # the variantOf check above (they're typed Upgrade and
-            # variantOf a real upgrade card), so this branch handles only
-            # the LOF-style case.
-            type_value = (((attrs.get("type") or {}).get("data") or {}).get("attributes") or {}).get("value")
-            if type_value == "Token":
-                continue
-            front = (((attrs.get("artFront") or {}).get("data") or {}).get("attributes") or {}).get("url")
-            back = (((attrs.get("artBack") or {}).get("data") or {}).get("attributes") or {}).get("url")
-            if not front:
-                continue
-            index[card_number] = {"front_url": front, "back_url": back}
-        pagination = (body.get("meta") or {}).get("pagination") or {}
-        page_count = pagination.get("pageCount", 1)
-        if page >= page_count:
-            break
-        page += 1
+    for printing in _ffg_set_printings(session, set_code, locale):
+        card_number = printing.get("cardNumber")
+        if not isinstance(card_number, int) or _ffg_is_token(printing):
+            continue
+        if (printing.get("variantType") or {}).get("slug") != "standard":
+            continue
+        if (printing.get("printingType") or {}).get("slug") not in _FFG_SET_PRINTING_TYPES:
+            continue
+        front = (printing.get("cardImage") or {}).get("url")
+        back = ((printing.get("reverse") or {}).get("cardImage") or {}).get("url")
+        if not front:
+            continue
+        if card_number in index:
+            print(f"! FFG lists two standard printings of {set_code} #{card_number}"
+                  f" ({locale}); keeping the first")
+            continue
+        index[card_number] = {"front_url": front, "back_url": back}
 
     _FFG_INDEX_CACHE[key] = index
     print(f"… FFG index built: set={set_code} locale={locale} cards={len(index)}")
+    return index
+
+
+def _ffg_token_index(session: requests.Session, set_code: str, locale: str) -> dict[str, str]:
+    """`{cardUID -> image url}` for every printing in the set's listing, tokens included.
+
+    A token's S3 id is its FFG `cardUID`, so token mode looks each token up
+    here by the s3Id on the right of its `--tokens` entry. Only the set
+    given by --set is searched: a token appears under the set that
+    introduced it.
+    """
+    index: dict[str, str] = {}
+    for printing in _ffg_set_printings(session, set_code, locale):
+        uid = str((printing.get("card") or {}).get("cardUID") or "")
+        url = (printing.get("cardImage") or {}).get("url")
+        if uid and url:
+            index.setdefault(uid, url)
     return index
 
 
@@ -567,15 +768,17 @@ def _download_card_ffg(
             return False
 
         if back_url:
-            # Leader: artFront is the deployed/unit side, artBack is the
-            # portrait/leader side — opposite to swudb's convention. The S3
-            # contract (which the client URL builder in
+            # Leader: FFG's front (cardImage) is the landscape leader side
+            # and its back (reverse.cardImage) the portrait deployed-unit
+            # side. The S3 contract (which the client URL builder in
             # forceteki-client/src/app/_utils/s3Utils.ts depends on) follows
-            # swudb: NNN.webp = portrait/leader side, NNN-base.webp = unit
-            # side. So we map FFG -> swudb here by swapping destinations.
-            # For landscape-double leaders both faces are landscape and the
-            # client expects NNN-base.webp + NNN-base2.webp; we still keep
-            # artFront=unit on -base for cross-locale consistency.
+            # swudb: NNN.webp = portrait side (swudb's -portrait/-back URL),
+            # NNN-base.webp = landscape leader side (shown while the leader
+            # is in the base zone). So the back goes to NNN and the front
+            # to NNN-base. For landscape-double leaders both faces are
+            # landscape and the client expects NNN-base.webp +
+            # NNN-base2.webp; the front still goes on -base for
+            # cross-locale consistency.
             back_resp = _get_with_retry(session, back_url, stream=True)
             if back_resp is None or back_resp.status_code != 200:
                 print(f"! FFG back fetch failed {locale}/{n}: status="
@@ -584,7 +787,7 @@ def _download_card_ffg(
                 return False
             leader_primary_path = leader_secondary_path if landscape_double else save_path
             _save_response(back_resp, leader_primary_path)   # portrait (or 2nd landscape)
-            _save_response(front_resp, leader_save_path)     # NNN-base.png <- artFront (unit)
+            _save_response(front_resp, leader_save_path)     # NNN-base.png <- front (leader side)
             vprint(f"+ leader portrait: {locale}/{leader_primary_path.name}")
             vprint(f"+ leader base:     {locale}/{leader_save_path.name}")
         else:
@@ -1055,6 +1258,11 @@ class UploadJob:
     # check-exists / upload summaries can break their counts down per
     # locale without re-parsing the s3_key.
     locale: str
+    # Upload only if S3 has no object at this key yet; never replace one.
+    # Set for a non-English token webp that is an English fallback copy (no
+    # localized PNG was downloaded for it), so a run in which FFG has no
+    # localized art for a token never overwrites localized art already on S3.
+    keep_existing: bool = False
 
 
 def _md5_hex(path: Path) -> str:
@@ -1136,7 +1344,8 @@ class ClassifiedJob:
     Produced by `stage_check_exists`; consumed by `stage_upload`. Status
     determines what the upload stage will do with this file:
       'up_to_date'     — remote ETag matches local MD5 AND Cache-Control
-                         matches the desired value; skip.
+                         matches the desired value; skip. Also any existing
+                         object for a `keep_existing` job, whatever its bytes.
       'new'            — no remote object exists yet; PUT.
       'changed'        — remote ETag differs from local MD5 (or the
                          object was uploaded multipart); PUT (overwrite).
@@ -1169,6 +1378,9 @@ def _classify_one(client, bucket: str, job: UploadJob) -> ClassifiedJob:
     if remote_md5 is None and remote_cc is None:
         return ClassifiedJob(job, "new", local_md5, None,
                              f"~ new: {job.s3_key}")
+    if job.keep_existing:
+        return ClassifiedJob(job, "up_to_date", local_md5, remote_md5,
+                             f"= kept (already on S3, not replaced): {job.s3_key}")
     # Bytes don't match (or remote is multipart and we can't tell): full
     # re-upload. This branch fires BEFORE the header check so any byte
     # change is guaranteed to do a full PUT regardless of header state.
@@ -1231,7 +1443,10 @@ def _collect_token_jobs(cfg: "Config") -> list[UploadJob]:
                 if entry.name not in allowed:
                     continue
                 key = f"{prefix}/{fmt}/{entry.name}"
-                jobs.append(UploadJob(entry, key, cc, locale))
+                is_en_copy = (locale != "en" and not (
+                    downloads_dir(cfg.set_code, locale, tokens=True) / f"{Path(entry.name).stem}.png"
+                ).exists())
+                jobs.append(UploadJob(entry, key, cc, locale, keep_existing=is_en_copy))
     return jobs
 
 
@@ -1525,53 +1740,30 @@ def parse_token_mapping(raw: str) -> list[tuple[str, str]]:
 
 def _download_token_ffg(
     session: requests.Session,
+    cfg: "Config",
     numeric_id: str,
     locale: str,
     dest_dir: Path,
-    *,
-    overwrite: bool,
 ) -> bool:
-    """Download a single token's localized art from the FFG API.
+    """Download a single token's art in `locale` from the FFG card database.
 
-    Tokens are keyed by `cardUid` on the FFG side (their `cardId` field is
-    always null — see `forceteki/scripts/fetchdata.js` which falls back to
-    `cardUid` for tokens). One HTTP call per (token, locale) returns the
-    localized record with `artFront.data.attributes.url` pointing at the
-    full-resolution PNG on the FFG CDN.
-
-    Returns True if the file was downloaded (or already exists), False if
-    FFG has no localized art for this token yet — in which case the
-    fallback stage will copy the English webp into this locale.
+    The token is found by its `cardUID` (the S3 numeric id) among the
+    printings of --set (see `_ffg_token_index`). Returns True if the file
+    was downloaded (or already exists), False if FFG has no art for this
+    token in this locale; the fallback stage then copies the English webp
+    into the locale.
     """
     dest = dest_dir / f"{numeric_id}.png"
-    if dest.exists() and not overwrite:
+    if dest.exists() and not cfg.overwrite_downloads:
         vprint(f"= exists: {locale}/{dest.name}")
         return True
 
-    url = (
-        f"{FFG_API_BASE}"
-        f"?filters[cardUid][$eq]={numeric_id}"
-        f"&locale={locale}"
-    )
-    r = _get_with_retry(session, url)
-    if r is None or r.status_code != 200:
-        print(f"! FFG token lookup failed: id={numeric_id} locale={locale}"
-              f" (status={getattr(r, 'status_code', '?')})")
+    url = _ffg_token_index(session, cfg.set_code, locale).get(numeric_id)
+    if not url:
         return False
-
-    body = r.json()
-    data = body.get("data") or []
-    if not data:
-        # Token genuinely not in FFG for this locale; fallback stage handles it.
-        return False
-    attrs = data[0].get("attributes") or {}
-    front = (((attrs.get("artFront") or {}).get("data") or {}).get("attributes") or {}).get("url")
-    if not front:
-        return False
-
-    art_resp = _get_with_retry(session, front, stream=True)
+    art_resp = _get_with_retry(session, url, stream=True)
     if art_resp is None or art_resp.status_code != 200:
-        print(f"! FFG token art download failed: id={numeric_id} locale={locale} url={front}")
+        print(f"! FFG token art download failed: id={numeric_id} locale={locale} url={url}")
         return False
     _save_response(art_resp, dest)
     vprint(f"+ {numeric_id} ({locale}) -> {locale}/{dest.name}")
@@ -1583,12 +1775,14 @@ def stage_tokens_download(cfg: "Config", mapping: list[tuple[str, str]]) -> None
 
     - English: from swudb (the only token source swudb exposes), keyed by
       the swudb id on the left of each `--tokens` entry.
-    - Non-English locales: from the FFG API, keyed by the S3 numeric id
-      (which equals the FFG `cardUid`).
+    - Non-English locales: from the FFG card database, keyed by the S3
+      numeric id (which equals the FFG `cardUID`), among the printings of
+      --set.
 
-    Anything missing from FFG (e.g. brand-new spoilers) is left absent
-    here; the fallback stage will copy the English webp into the locale
-    folder before upload.
+    A token FFG has no art for in a locale is left absent here; the
+    fallback stage copies the English webp into that locale, and the
+    upload stage uploads such a copy only where S3 has no image for the
+    token yet (see `UploadJob.keep_existing`).
     """
     print(f"\n── Stage: Download tokens (set=T{cfg.set_code}, count={len(mapping)},"
           f" locales={','.join(cfg.locales)}) ──")
@@ -1635,14 +1829,12 @@ def stage_tokens_download(cfg: "Config", mapping: list[tuple[str, str]]) -> None
             r.close()
             vprint(f"- HTTP {r.status_code} {url}")
 
-        # Tokens are expected to always exist on swudb (unlike preview
-        # cards on FFG), so a complete miss is normally a hard error.
-        # `--ffg-en-fallback` opts into substituting the FFG English token
-        # art when swudb has none (e.g. brand-new spoiler tokens).
+        # Tokens are expected to always exist on swudb, so a complete
+        # miss is normally a hard error. `--ffg-en-fallback` opts into
+        # substituting FFG's English token art when swudb has none (e.g.
+        # brand-new spoiler tokens).
         if cfg.ffg_en_fallback:
-            if _download_token_ffg(
-                session, s3_id, "en", en_out, overwrite=cfg.overwrite_downloads,
-            ):
+            if _download_token_ffg(session, cfg, s3_id, "en", en_out):
                 print(f"+ FFG-en fallback: en/{dest.name} (swu={swu_id})")
                 return
             print(f"! FFG-en fallback also missing for token swudbId={swu_id} (s3Id={s3_id})")
@@ -1662,23 +1854,11 @@ def stage_tokens_download(cfg: "Config", mapping: list[tuple[str, str]]) -> None
     def fetch_locale(locale: str) -> None:
         out = downloads_dir(cfg.set_code, locale, tokens=True)
         out.mkdir(parents=True, exist_ok=True)
-
-        def fetch_one(pair: tuple[str, str]) -> None:
-            _, s3_id = pair
-            _download_token_ffg(
-                session,
-                s3_id,
-                locale,
-                out,
-                overwrite=cfg.overwrite_downloads,
-            )
-
-        _run_in_parallel(
-            fetch_one,
-            mapping,
-            workers=min(cfg.workers, len(mapping)),
-            desc=f"download T{cfg.set_code}/{locale}",
-        )
+        missing = [s3_id for _, s3_id in mapping
+                   if not _download_token_ffg(session, cfg, s3_id, locale, out)]
+        if missing:
+            print(f"  · FFG has no {locale} art for {len(missing)}/{len(mapping)} token(s)"
+                  f" ({', '.join(missing)}); English copies go only where S3 has none yet")
 
     try:
         if "en" in cfg.locales:
