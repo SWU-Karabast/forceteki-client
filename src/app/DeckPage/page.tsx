@@ -14,6 +14,7 @@ import { useImageLoadStatus } from '@/app/_hooks/useImageLoadStatus';
 import { CardImageMissingOverlay, cardImageFillContainSx } from '@/app/_components/_sharedcomponents/Cards/CardImageMissingOverlay';
 import AddDeckDialog from '@/app/_components/_sharedcomponents/DeckPage/AddDeckDialog';
 import ConfirmationDialog from '@/app/_components/_sharedcomponents/DeckPage/ConfirmationDialog';
+import TwinSunsDeckTag from '@/app/_components/_sharedcomponents/DeckPage/TwinSunsDeckTag';
 import { CardStyle, DisplayDeck } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
 import {
     deleteDecks,
@@ -52,6 +53,10 @@ const DeckSummaryCardTile: React.FC<IDeckSummaryCardTileProps> = ({ cardId, card
     );
 };
 
+
+// the deck source tag and the deck format tag share these, so they are the same height
+const deckTagFontSize = { xs: '1rem', md: '0.75rem' };
+const deckTagLineHeight = 1.3;
 
 const sortByOptions: string[] = [
     'Favourites',
@@ -166,6 +171,7 @@ const DeckPage: React.FC = () => {
         const newDeck: DisplayDeck = {
             deckID: deckData.deckID,
             leader: { id: deckData.leader.id, types:['leader'] },
+            ...(deckData.secondleader ? { secondLeader: { id: deckData.secondleader.id, types:['leader'] } } : {}),
             base: { id: deckData.base.id, types:['base'] },
             metadata: { name: deckData.metadata?.name || 'Untitled Deck' },
             favourite: false,
@@ -331,8 +337,33 @@ const DeckPage: React.FC = () => {
             width: '15.2rem',
             height: '12.1rem',
         },
-        parentBoxStyling: {
-            position:'absolute',
+        leaderStyling: {
+            position: 'absolute',
+            left: '-15px',
+            top: '26px',
+            // a hovered leader comes to the front, so the one behind can be seen in full
+            '&:hover': {
+                zIndex: 1,
+            },
+        },
+        // Two leaders: both shrink and fan out down-right, as a 1v1 Twin Suns lobby shows its host's leaders,
+        // staying inside the single leader's footprint so every deck tile keeps its size.
+        firstOfTwoLeaders: {
+            top: { xs: '20px', md: '22px' },
+        },
+        secondOfTwoLeaders: {
+            left: { xs: 'calc(4.4rem - 15px)', md: 'calc(5.1rem - 15px)' },
+            top: { xs: '3.7rem', md: '4.2rem' },
+        },
+        boxStylingOfTwoLeaders: {
+            backgroundColor: 'transparent',
+            width: { xs: '9rem', md: '10.5rem' },
+            height: { xs: '6.14rem', md: '7.64rem' },
+            textAlign: 'center' as const,
+            display: 'flex',
+            cursor: 'pointer',
+            position: 'relative' as const,
+            ml: { xs: '8px', md: '15px' },
         },
         boxGeneralStyling: {
             backgroundColor: 'transparent',
@@ -424,18 +455,33 @@ const DeckPage: React.FC = () => {
             fontWeight: 'bold',
             fontSize: '16px',
         },
+        tagRow: {
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            columnGap: '8px',
+            rowGap: '4px',
+            // on a narrow tile the 1v1 Twin Suns tag wraps below the source tag, so the row takes less space around it
+            marginTop: { xs: '4px', md: '8px' },
+            marginBottom: { xs: '4px', md: '12px' },
+        },
         sourceTag: {
             padding: '4px 10px',
             borderRadius: '15px',
-            fontSize: { xs:'1rem', md:'0.75rem' },
+            fontSize: deckTagFontSize,
+            lineHeight: deckTagLineHeight,
             fontWeight: '500',
             display: 'inline-block',
-            marginTop: '8px',
-            marginBottom: '12px',
+            margin: 0, // the tag row spaces the tags; Typography's own bottom margin would push this tag off the row's line
             backgroundColor: 'rgba(0, 0, 0, 0.6)',
             border: '1px solid',
             boxShadow: '0 0 5px',
             width:'fit-content',
+        },
+        // the format tag is sized like the source tag, so the two line up side by side
+        formatTag: {
+            fontSize: deckTagFontSize,
+            lineHeight: deckTagLineHeight,
         },
         unknownTag: {
             color: 'white',
@@ -518,30 +564,42 @@ const DeckPage: React.FC = () => {
                                                 boxGeneralStyling={styles.boxGeneralStyling}
                                             />
                                         </Box>
-                                        <Box sx={{ ...styles.parentBoxStyling, left: '-15px', top: '26px' }}>
+                                        <Box sx={[styles.leaderStyling, !!deck.secondLeader && styles.firstOfTwoLeaders]}>
                                             <DeckSummaryCardTile
                                                 cardId={deck.leader.id}
                                                 cardStyle={CardStyle.PlainLeader}
-                                                boxGeneralStyling={styles.boxGeneralStyling}
+                                                boxGeneralStyling={deck.secondLeader ? styles.boxStylingOfTwoLeaders : styles.boxGeneralStyling}
                                             />
                                         </Box>
+                                        {deck.secondLeader && (
+                                            <Box sx={[styles.leaderStyling, styles.secondOfTwoLeaders]}>
+                                                <DeckSummaryCardTile
+                                                    cardId={deck.secondLeader.id}
+                                                    cardStyle={CardStyle.PlainLeader}
+                                                    boxGeneralStyling={styles.boxStylingOfTwoLeaders}
+                                                />
+                                            </Box>
+                                        )}
                                     </Box>
                                 </Box>
                                 <Box sx={styles.deckMetaContainer}>
                                     <Typography sx={styles.deckTitle} variant="h3">
                                         {deck.metadata.name}
                                     </Typography>
-                                    {deck.source && (
-                                        <Typography
-                                            sx={{
-                                                ...styles.sourceTag,
-                                                ...getDeckSourceStyle(deck.source)
-                                            }}
-                                            onClick={(e) => handleRedirect(deck.deckLink, e)}
-                                        >
-                                            {deck.source.toUpperCase()}
-                                        </Typography>
-                                    )}
+                                    <Box sx={styles.tagRow}>
+                                        {deck.source && (
+                                            <Typography
+                                                sx={{
+                                                    ...styles.sourceTag,
+                                                    ...getDeckSourceStyle(deck.source)
+                                                }}
+                                                onClick={(e) => handleRedirect(deck.deckLink, e)}
+                                            >
+                                                {deck.source.toUpperCase()}
+                                            </Typography>
+                                        )}
+                                        {deck.secondLeader && <TwinSunsDeckTag sx={styles.formatTag} />}
+                                    </Box>
                                     <Box sx={styles.viewDeckButton} onClick={(e) => e.stopPropagation()}>
                                         <PreferenceButton
                                             variant="standard"
