@@ -118,23 +118,24 @@ export const articles: IArticle[] = [
 ];
 
 export const announcement: IAnnouncement = {
-    key:'introduceAutoTargetFeature',
-    title: 'Introducing Auto-Target',
+    key:'introduce1v1TwinSuns',
+    title: 'Introducing 1v1 Twin Suns',
     content:`
-    <p>Reduce prompts and streamline your gameplay with the new Auto-Target feature!</p>
-
-    <p>When an effect, attack, or upgrade has exactly one legal target, we'll skip the selection step and resolve it automatically — no extra clicks required.</p>
+    <p>A new way to play is now available to everyone: <strong>1v1 Twin Suns</strong>. Note that this is a <strong>1v1 format</strong>: one player against another.</p>
 
     <p>
-    <em>Examples:</em>
     <ul>
-        <li>Attacking a lone Sentinel will automatically select the defender and initiate combat</li>
-        <li>Playing an upgrade that can only target one unit will immediately attach it</li>
-        <li>Mandatory ping damage will be auto-assigned if there's only one valid target</li>
+        <li>Decks follow Twin Suns deckbuilding rules</li>
+        <li>The <strong>Plan</strong> and <strong>Blast</strong> counters are added to the game</li>
+        <li>All cards are available</li>
     </ul>
     </p>
 
-    <strong>How to enable:</strong> From either the Home page or in-game, go to <em>Preferences → Game Options → Gameplay</em> and toggle "Auto-Target" on<br/><br/>`,
-    endDate: '2026-08-15', // The date should be year-month-day
-    image:'/auto-target-setting.png'
+    <p><strong>How to play:</strong> Open the <em>Create Lobby</em> tab, choose <em>1v1 Twin Suns</em> as the format, and play in a public or private lobby.</p>
+
+    <p>Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>
+
+    <p style="margin-bottom:0;"><em>The team is working on a full 4-player Twin Suns experience.</em></p>`,
+    endDate: '2027-01-31', // The date should be year-month-day
+    image: ''
 }

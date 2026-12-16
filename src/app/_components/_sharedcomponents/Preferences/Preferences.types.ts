@@ -1,7 +1,7 @@
 import { SxProps } from '@mui/material';
 import { Theme } from '@mui/material/styles';
 import { ReactNode } from 'react';
-import { FeatureFlag, ServerRole } from '@/app/_constants/constants';
+import { ServerRole } from '@/app/_constants/constants';
 
 export type IButtonType = {
     variant: 'concede' | 'standard' | 'warning',
@@ -429,7 +429,7 @@ export interface IFeatureFlagUser {
 
 /** A server feature flag as the admin routes return it: its definition merged with who it is on for. */
 export interface IFeatureFlagState {
-    flag: FeatureFlag;
+    flag: string;
     description: string;
     defaultEnabled: boolean;
 
