@@ -85,6 +85,23 @@ export const playerMatches = [
 
 export const articles: IArticle[] = [
     {
+        title: 'Introducing 1v1 Twin Suns',
+        content: `
+        <p><strong>1v1 Twin Suns</strong> is now available to everyone. It is a <strong>1v1 format</strong>: one player against another.</p>
+
+        <ul>
+            <li>Decks follow Twin Suns deckbuilding rules</li>
+            <li>The <strong>Plan</strong> and <strong>Blast</strong> counters are added to the game</li>
+            <li>All cards are available</li>
+        </ul>
+
+        <p>To play, open the <em>Create Lobby</em> tab and choose <em>1v1 Twin Suns</em> as the format.</p>
+
+        <p style="margin-bottom:0;">Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p><p></p>
+	  `,
+        date: '12/16/26',
+    },
+    {
         title: 'Icons Joins Premier',
         content: `
         <p>Icons 2027 Edition cards are now legal in the <strong>Premier</strong> format. Decks that include Icons cards no longer need the Next Set Preview card pool.</p>
@@ -133,9 +150,7 @@ export const announcement: IAnnouncement = {
 
     <p><strong>How to play:</strong> Open the <em>Create Lobby</em> tab, choose <em>1v1 Twin Suns</em> as the format, and play in a public or private lobby.</p>
 
-    <p>Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>
-
-    <p style="margin-bottom:0;"><em>The team is working on a full 4-player Twin Suns experience.</em></p>`,
+    <p style="margin-bottom:0;">Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>`,
     endDate: '2027-01-31', // The date should be year-month-day
     image: ''
 }

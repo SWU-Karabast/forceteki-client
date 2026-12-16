@@ -34,14 +34,16 @@ const NewsItem: React.FC<INewsItemProps> = ({ article }) => {
 
     return (
         <>
-            <CardMedia
-                component="img"
-                height="auto"
-                image={article.image}
-                alt={article.imageAlt}
-                sx={styles.newsImage}
-                onClick={article.link ? () => window.open(article.link, '_blank') : undefined}
-            />
+            {article.image && (
+                <CardMedia
+                    component="img"
+                    height="auto"
+                    image={article.image}
+                    alt={article.imageAlt}
+                    sx={styles.newsImage}
+                    onClick={article.link ? () => window.open(article.link, '_blank') : undefined}
+                />
+            )}
             <CardContent>
                 <Box sx={styles.box}>
                     <Typography variant="h3">{article.title}</Typography>
