@@ -130,6 +130,7 @@ Run `python process_cards.py --help` for the full list of options.
 
 5. **upload** – syncs the per-locale output folders to
    `s3://karabast-data/cards/{SET}/{locale}/{format}/{size}/`. For each file:
+   - If the card is pinned → skip (see [Pinned cards](#pinned-cards) below).
    - `HEAD` the object; compare ETag (MD5) to the local file's MD5 *and*
      compare the live `Cache-Control` header to the desired value for
      this set (see [Preview-set caching](#preview-set-caching) below).
@@ -162,6 +163,34 @@ Caveats:
   aborting with the standard "token not found on swudb" error.
 - The download stage prints both per-card substitution lines and a
   summary count at the end, so substitutions are never silent.
+
+## Pinned cards
+
+Some of FFG's images are wrong: leader faces swapped in one language, a
+missing side, an English image in the Spanish listing. Where S3 has a
+good image, a pin stops a later run from replacing it with a bad one.
+
+A card is pinned when its main file on S3 carries the metadata label
+`kb-pinned` with the value `true`. The main file is the English
+`standard/large/{NNN}.webp`, or `{NNN}-base.webp` for a leader with two
+landscape faces (TWI 017). For a token it is the English
+`standard/{numeric_id}.webp`.
+
+- A pin covers the whole card: every file, in every locale, headers
+  included. The check summary counts the files and lists the cards.
+- If a card's pin can't be read, its files are reported as
+  `check-failed` and not uploaded.
+- Pins affect only `check-exists` and `upload`. The earlier stages still
+  process the card locally.
+- This script only reads pins; it has no option to set, clear or override
+  them. To replace a pinned card's images, remove the label first, and
+  pin the card again afterwards.
+
+The label belongs to the engine repo's card image tool
+(`server/utils/cardImages/CardImageLabels.ts` in forceteki), which will
+replace this script. That tool ignores a pin unless the main file carries
+its other labels too (`kb-source`, `kb-processing-version`,
+`kb-card-name`, `kb-orientation`), so write all of them when pinning.
 
 ## Preview-set caching
 

@@ -195,6 +195,14 @@ PREVIEW_SETS: set[str] = {
 }
 
 
+# S3 metadata label that marks a card or token as corrected by hand. It sits
+# on the card's main file (see _card_main_key) and covers every file of the
+# card, in every locale: the upload stage leaves them all alone. The label is
+# defined by the engine repo's card image tool, in forceteki's
+# server/utils/cardImages/CardImageLabels.ts; keep the two in step.
+PINNED_LABEL = "kb-pinned"
+
+
 def cache_control_for(set_code: str) -> str:
     """Return the Cache-Control string to apply to objects for `set_code`."""
     return CACHE_CONTROL_PREVIEW if set_code in PREVIEW_SETS else CACHE_CONTROL_DEFAULT
@@ -1312,6 +1320,9 @@ class UploadJob:
     # check-exists / upload summaries can break their counts down per
     # locale without re-parsing the s3_key.
     locale: str
+    # S3 key of the card's (or token's) main file, whose labels say whether
+    # the card is pinned. The same for all of the card's files and locales.
+    main_key: str
     # Upload only if S3 has no object at this key yet; never replace one.
     # Set for a non-English token webp that is an English fallback copy (no
     # localized PNG was downloaded for it), so a run in which FFG has no
@@ -1327,6 +1338,22 @@ def _md5_hex(path: Path) -> str:
     return h.hexdigest()
 
 
+def _s3_head_object(client, bucket: str, key: str) -> Optional[dict[str, Any]]:
+    """HEAD an S3 object. Returns None if it does not exist."""
+    try:
+        return client.head_object(Bucket=bucket, Key=key)
+    except botocore.exceptions.ClientError as e:
+        if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise
+
+
+def _is_pinned(client, bucket: str, main_key: str) -> bool:
+    """True if the card or token whose main file is `main_key` is pinned."""
+    head = _s3_head_object(client, bucket, main_key)
+    return head is not None and head.get("Metadata", {}).get(PINNED_LABEL) == "true"
+
+
 def _s3_head(client, bucket: str, key: str) -> tuple[Optional[str], Optional[str]]:
     """Return `(etag_md5, cache_control)` for the S3 object.
 
@@ -1340,12 +1367,9 @@ def _s3_head(client, bucket: str, key: str) -> tuple[Optional[str], Optional[str
     `(None, None)`, while a multipart object yields `(None, cc)`. The
     classifier uses this distinction to tell `new` apart from `changed`.
     """
-    try:
-        head = client.head_object(Bucket=bucket, Key=key)
-    except botocore.exceptions.ClientError as e:
-        if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
-            return None, None
-        raise
+    head = _s3_head_object(client, bucket, key)
+    if head is None:
+        return None, None
     etag = head.get("ETag", "").strip('"')
     md5 = None if "-" in etag else etag
     return md5, head.get("CacheControl")
@@ -1410,7 +1434,10 @@ class ClassifiedJob:
       'header_changed' — bytes match S3, but Cache-Control differs from
                          the desired value; rewrite headers in place via
                          CopyObject (no body transfer).
-      'check_failed'   — HEAD or local MD5 raised; skip and report.
+      'pinned'         — the card or token is pinned (PINNED_LABEL), so
+                         its files are left alone, whatever they hold.
+      'check_failed'   — HEAD or local MD5 raised, or the pin could not be
+                         read; skip and report.
     """
     job: UploadJob
     status: str
@@ -1419,9 +1446,15 @@ class ClassifiedJob:
     message: str
 
 
-def _classify_one(client, bucket: str, job: UploadJob) -> ClassifiedJob:
-    """HEAD + local-MD5 + Cache-Control compare for a single job. No S3 writes."""
+def _classify_one(
+    client, bucket: str, job: UploadJob, pins: dict[str, "cf.Future[bool]"],
+) -> ClassifiedJob:
+    """Pin check, then HEAD + local-MD5 + Cache-Control compare for a single
+    job. `pins` holds each main file's pin lookup by key. No S3 writes."""
     try:
+        if pins[job.main_key].result():
+            return ClassifiedJob(job, "pinned", None, None,
+                                 f"= pinned (left alone): {job.s3_key}")
         local_md5 = _md5_hex(job.local_path)
         remote_md5, remote_cc = _s3_head(client, bucket, job.s3_key)
     except Exception as e:
@@ -1451,6 +1484,19 @@ def _classify_one(client, bucket: str, job: UploadJob) -> ClassifiedJob:
                          f"= up-to-date: {job.s3_key}")
 
 
+def _card_main_key(cfg: "Config", stem: str) -> str:
+    """S3 key of the main file of the card that the file `stem` belongs to.
+
+    That is the card's English standard/large `NNN.webp`, or `NNN-base.webp`
+    for a leader with two landscape faces, which has no `NNN.webp`.
+    """
+    number = stem.partition("-")[0]
+    if number.isdigit() and _is_landscape_double_leader(cfg, int(number)):
+        number += "-base"
+    prefix = cfg.key_prefix.format(set=cfg.set_code, locale="en").rstrip("/")
+    return f"{prefix}/standard/large/{number}.webp"
+
+
 def _collect_set_jobs(cfg: "Config") -> list[UploadJob]:
     # Tokens of a preview set inherit the preview header: they're just as
     # volatile during preview season as the cards themselves.
@@ -1470,7 +1516,8 @@ def _collect_set_jobs(cfg: "Config") -> list[UploadJob]:
                     if entry.suffix.lower() != ".webp":
                         continue
                     key = f"{prefix}/{fmt}/{size}/{entry.name}"
-                    jobs.append(UploadJob(entry, key, cc, locale))
+                    jobs.append(UploadJob(entry, key, cc, locale,
+                                          main_key=_card_main_key(cfg, entry.stem)))
     return jobs
 
 
@@ -1500,7 +1547,9 @@ def _collect_token_jobs(cfg: "Config") -> list[UploadJob]:
                 is_en_copy = (locale != "en" and not (
                     downloads_dir(cfg.set_code, locale, tokens=True) / f"{Path(entry.name).stem}.png"
                 ).exists())
-                jobs.append(UploadJob(entry, key, cc, locale, keep_existing=is_en_copy))
+                main_key = f"{TOKEN_KEY_PREFIX.format(locale='en')}standard/{entry.name}"
+                jobs.append(UploadJob(entry, key, cc, locale, main_key=main_key,
+                                      keep_existing=is_en_copy))
     return jobs
 
 
@@ -1677,7 +1726,11 @@ def stage_check_exists(cfg: "Config", *, tokens: bool = False) -> list[Classifie
     classified: list[ClassifiedJob] = []
     counts_by_locale: dict[str, dict[str, int]] = {loc: {} for loc in cfg.locales}
     with cf.ThreadPoolExecutor(max_workers=cfg.workers) as ex:
-        futures = [ex.submit(_classify_one, client, cfg.bucket, j) for j in jobs]
+        # One lookup per card, however many files it has. These are queued
+        # ahead of the jobs that wait on them, so the pool can't deadlock.
+        pins = {key: ex.submit(_is_pinned, client, cfg.bucket, key)
+                for key in sorted({j.main_key for j in jobs})}
+        futures = [ex.submit(_classify_one, client, cfg.bucket, j, pins) for j in jobs]
         iterator = _maybe_progress(
             cf.as_completed(futures), total=len(futures),
             desc=f"check-exists {label}", unit="file",
@@ -1700,10 +1753,15 @@ def stage_check_exists(cfg: "Config", *, tokens: bool = False) -> list[Classifie
             # column as byte-level `changed`. The upload stage still
             # handles the two distinctly (PUT vs CopyObject).
             (("changed", "header_changed"), "changed", True),
+            (("pinned",), "pinned", False),
             (("check_failed",), "check-failed", False),
         ],
         counts_by_locale,
     )
+    pinned = sorted({Path(c.job.main_key).stem.partition("-")[0]
+                     for c in classified if c.status == "pinned"})
+    if pinned:
+        print(f"  · pinned, so left alone: {', '.join(pinned)}")
     return classified
 
 
