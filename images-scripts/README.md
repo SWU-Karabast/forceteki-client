@@ -197,6 +197,13 @@ needed.
 When the set rotates, bump `DEFAULT_SET_CODE` near the top of
 `process_cards.py`. Until then, override per-invocation with `--set XYZ`.
 
+Each set also needs its highest card number in `PER_SET_MAX_ATTEMPTS`,
+and it must be exact: swudb numbers a set's alternate treatments
+(hyperspace, showcase, ...) on past its last card, so a higher number
+downloads those as if they were cards of the set, and a lower one
+misses cards. Once FFG lists the set, the download stage warns if FFG's
+last card number differs from the one configured.
+
 ## Tokens
 
 Tokens live under `cards/_tokens/{locale}/{standard,truncated}/{numeric_id}.webp`

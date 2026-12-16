@@ -124,15 +124,27 @@ MAX_ATTEMPTS = 265
 LEADER_ATTEMPTS = 30
 HTTP_TIMEOUT = 10
 
-# Per-set override of MAX_ATTEMPTS. Applied only when the user did not
-# pass --max-attempts on the command line. TS26 only ships 84 cards, so
-# probing all the way to 265 wastes ~180 swudb GETs (each tried at 2
-# widths by the TS26 branch in `_download_card_swudb`).
+# Per-set override of MAX_ATTEMPTS: the set's highest card number.
+# Applied only when the user did not pass --max-attempts on the command
+# line. It must be exact: swudb numbers a set's alternate treatments
+# (hyperspace, showcase, ...) on past its last card, so probing further
+# downloads those as if they were cards of the set, and the fallback
+# stage then copies them into every other locale. Each set's cards are
+# numbered 1..N without gaps in FFG's listing; the download stage warns
+# when FFG's N for a set differs from the number here.
 PER_SET_MAX_ATTEMPTS: dict[str, int] = {
-    "TS26": 100,
-    "IBH": 110,
+    "SOR": 252,
+    "SHD": 262,
+    "TWI": 257,
+    "JTL": 262,
+    "LOF": 264,
+    "IBH": 104,
+    "SEC": 264,
+    "LAW": 264,
+    "TS26": 84,
+    "ASH": 264,
     "HMW": 272,  # Homeworlds has more cards due to additional common bases
-    "IC27": 200,
+    "IC27": 194,
     "SKY": 267,
 }
 
@@ -895,6 +907,7 @@ def stage_download(cfg: "Config") -> None:
     session = requests.Session()
     try:
         numbers = list(range(1, cfg.max_attempts + 1))
+        warned_last_number = False
         for locale in cfg.locales:
             out = downloads_dir(cfg.set_code, locale)
             out.mkdir(parents=True, exist_ok=True)
@@ -916,6 +929,13 @@ def stage_download(cfg: "Config") -> None:
                 if not index:
                     print(f"  · FFG index for {locale} is empty; relying on fallback stage")
                     continue
+                last_number = max(index)
+                if last_number != cfg.max_attempts and not warned_last_number:
+                    warned_last_number = True
+                    print(f"! FFG's {cfg.set_code} ({locale}) runs to #{last_number}, but this run "
+                          f"probes up to #{cfg.max_attempts}. If the set is complete on FFG, set "
+                          f"PER_SET_MAX_ATTEMPTS[{cfg.set_code!r}] = {last_number}: numbers past a "
+                          f"set's last card are alternate treatments on swudb.")
                 with cf.ThreadPoolExecutor(max_workers=cfg.workers) as ex:
                     futures = [
                         ex.submit(_download_card_ffg, session, cfg, locale, n, index)
