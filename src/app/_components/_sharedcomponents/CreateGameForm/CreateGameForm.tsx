@@ -13,6 +13,7 @@ import {
     Tooltip,
 } from '@mui/material';
 import StyledTextField from '../_styledcomponents/StyledTextField';
+import SavedDeckOption from '@/app/_components/_sharedcomponents/SavedDeckOption/SavedDeckOption';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
@@ -477,7 +478,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 ) : (
                     savedDecks.map((deck) => (
                         <MenuItem key={deck.deckID} value={deck.deckID}>
-                            {deck.favourite ? '★ ' : ''}{deck.name}
+                            <SavedDeckOption deck={deck} />
                         </MenuItem>
                     ))
                 )}

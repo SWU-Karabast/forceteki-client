@@ -97,7 +97,9 @@ export const articles: IArticle[] = [
 
         <p>To play, open the <em>Create Lobby</em> tab and choose <em>1v1 Twin Suns</em> as the format.</p>
 
-        <p style="margin-bottom:0;">Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p><p></p>
+        <p>Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>
+
+        <p style="margin-bottom:0;"><strong>Note:</strong> 4 player Twin Suns is not yet supported.</p><p></p>
 	  `,
         date: '12/16/26',
     },
@@ -150,7 +152,9 @@ export const announcement: IAnnouncement = {
 
     <p><strong>How to play:</strong> Open the <em>Create Lobby</em> tab, choose <em>1v1 Twin Suns</em> as the format, and play in a public or private lobby.</p>
 
-    <p style="margin-bottom:0;">Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>`,
+    <p>Join our <a target="_blank" href="https://discord.gg/hKRaqHND4v" style="color:lightblue;">Discord</a> with any questions or feedback.</p>
+
+    <p style="margin-bottom:0;"><strong>Note:</strong> 4 player Twin Suns is not yet supported.</p>`,
     endDate: '2027-01-31', // The date should be year-month-day
     image: ''
 }

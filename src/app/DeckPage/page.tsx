@@ -347,10 +347,8 @@ const DeckPage: React.FC = () => {
             },
         },
         // Two leaders: both shrink and fan out down-right, as a 1v1 Twin Suns lobby shows its host's leaders,
-        // staying inside the single leader's footprint so every deck tile keeps its size.
-        firstOfTwoLeaders: {
-            top: { xs: '20px', md: '22px' },
-        },
+        // staying inside the single leader's footprint so every deck tile keeps its size. The first starts where a
+        // single leader does, below the base's name.
         secondOfTwoLeaders: {
             left: { xs: 'calc(4.4rem - 15px)', md: 'calc(5.1rem - 15px)' },
             top: { xs: '3.7rem', md: '4.2rem' },
@@ -564,7 +562,7 @@ const DeckPage: React.FC = () => {
                                                 boxGeneralStyling={styles.boxGeneralStyling}
                                             />
                                         </Box>
-                                        <Box sx={[styles.leaderStyling, !!deck.secondLeader && styles.firstOfTwoLeaders]}>
+                                        <Box sx={styles.leaderStyling}>
                                             <DeckSummaryCardTile
                                                 cardId={deck.leader.id}
                                                 cardStyle={CardStyle.PlainLeader}
