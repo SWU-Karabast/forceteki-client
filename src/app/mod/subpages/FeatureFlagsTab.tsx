@@ -6,16 +6,15 @@ import {
     IFeatureFlagState,
     IPlayerSearchResult,
 } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
-import { FeatureFlag } from '@/app/_constants/constants';
 import FeatureFlagCard from './FeatureFlagCard';
 
 const FeatureFlagsTab: React.FC = () => {
     const [flags, setFlags] = useState<IFeatureFlagState[] | null>(null);
     const [isUnavailable, setIsUnavailable] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [saveErrors, setSaveErrors] = useState<Partial<Record<FeatureFlag, string>>>({});
+    const [saveErrors, setSaveErrors] = useState<Partial<Record<string, string>>>({});
 
-    const latestChange = useRef<Partial<Record<FeatureFlag, number>>>({});
+    const latestChange = useRef<Partial<Record<string, number>>>({});
 
     const loadFlags = useCallback(async () => {
         try {
@@ -36,7 +35,7 @@ const FeatureFlagsTab: React.FC = () => {
         void loadFlags();
     }, [loadFlags]);
 
-    const clearSaveError = (flagName: FeatureFlag) => {
+    const clearSaveError = (flagName: string) => {
         setSaveErrors((current) => {
             const remaining = { ...current };
             delete remaining[flagName];
@@ -45,7 +44,7 @@ const FeatureFlagsTab: React.FC = () => {
     };
 
     /** Saves `updates`, showing them straight away along with `shownUntilSaved`, which the server's reply replaces. */
-    const updateFlag = async (flagName: FeatureFlag, updates: FeatureFlagUpdate, shownUntilSaved: Partial<IFeatureFlagState> = {}) => {
+    const updateFlag = async (flagName: string, updates: FeatureFlagUpdate, shownUntilSaved: Partial<IFeatureFlagState> = {}) => {
         const change = (latestChange.current[flagName] ?? 0) + 1;
         latestChange.current[flagName] = change;
         clearSaveError(flagName);

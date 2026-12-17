@@ -45,9 +45,7 @@ export enum ServerRole {
 }
 
 /** The server's feature flags. Admins assign them from the mod page; `user.featureFlags` has the ones sent to the client. */
-export enum FeatureFlag {
-    FauxSunsAccess = 'fauxSunsAccess',
-}
+export enum FeatureFlag {}
 
 export enum GamesToWinMode {
     BestOfOne = 'bestOfOne',
@@ -120,9 +118,7 @@ export const LobbyFormatConfigs: IFormatModeConfig[] = [
 ];
 
 /** Lobby formats only some users may create, with the feature flag that lets them. The server refuses them to everyone else. */
-const LobbyFormatFeatureFlags: Partial<Record<SwuGameFormat, FeatureFlag>> = {
-    [SwuGameFormat.FauxSuns]: FeatureFlag.FauxSunsAccess,
-};
+const LobbyFormatFeatureFlags: Partial<Record<SwuGameFormat, FeatureFlag>> = {};
 
 /**
  * The lobby formats this user may create: every one in `LobbyFormatConfigs` that needs no feature flag, or whose flag
@@ -165,7 +161,7 @@ export const FormatLabels: Record<SwuGameFormat, string> = {
     [SwuGameFormat.Open]: 'Open',
     [SwuGameFormat.Eternal]: 'Eternal',
     [SwuGameFormat.Limited]: 'Limited',
-    [SwuGameFormat.FauxSuns]: 'Faux Suns',
+    [SwuGameFormat.FauxSuns]: '1v1 Twin Suns',
 };
 
 export const FormatTagLabels: Record<SwuGameFormat, string> = {
@@ -173,7 +169,7 @@ export const FormatTagLabels: Record<SwuGameFormat, string> = {
     [SwuGameFormat.Open]: 'Open',
     [SwuGameFormat.Eternal]: 'Eternal',
     [SwuGameFormat.Limited]: 'Limited',
-    [SwuGameFormat.FauxSuns]: 'Faux Suns',
+    [SwuGameFormat.FauxSuns]: '1v1 Twin Suns',
 };
 
 export const SupportedDeckSources: readonly string[] = supportedDeckHosts;

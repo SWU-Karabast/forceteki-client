@@ -40,22 +40,26 @@ export function getReadableDeckErrors(
     const messages: string[] = [];
     const formatString = format ? FormatLabels[format] : 'the selected format';
     const cardPoolString = cardPool ? `"${CardPoolLabels[cardPool]}" card pool` : 'the selected card pool';
+    const twinSunsString = FormatLabels[SwuGameFormat.FauxSuns];
 
-    // Simple booleans (e.g., InvalidDeckData, TooManyLeaders)
+    // A deck with the wrong number of leaders was built for another format. Say which, and leave out the errors that
+    // follow from it, such as the deck size and the number of copies.
+    if (failures[DeckValidationFailureReason.TooManyLeaders]) {
+        return [`This deck has two leaders, so it is a Twin Suns deck. Use it in a ${twinSunsString} lobby, or choose a deck with one leader for ${formatString}.`];
+    }
+    if (failures[DeckValidationFailureReason.MissingSecondLeader]) {
+        return [`This deck has one leader, but ${formatString} needs a Twin Suns deck with two leaders. Choose a Twin Suns deck, or use this deck in a lobby of another format.`];
+    }
+
+    // Simple booleans (e.g., InvalidDeckData, DuplicateLeaders)
     if (failures[DeckValidationFailureReason.InvalidDeckData]) {
         messages.push('Deck is invalid or missing required fields.');
-    }
-    if (failures[DeckValidationFailureReason.TooManyLeaders]) {
-        messages.push(`There are too many Leaders for ${formatString}.`);
     }
     if(failures[DeckValidationFailureReason.DeckSetToPrivate]) {
         messages.push('The deck is set to private. Change the deck to unlisted or public.');
     }
     if (failures[DeckValidationFailureReason.DuplicateLeaders]) {
         messages.push(`The two leaders are the same card, but ${formatString} requires them to be different.`);
-    }
-    if (failures[DeckValidationFailureReason.MissingSecondLeader]) {
-        messages.push(`${formatString} requires two leaders, but only one was provided.`);
     }
     if (failures[DeckValidationFailureReason.MixedAlignmentLeaders]) {
         messages.push('Decks cannot pair a Heroism leader with a Villainy leader.');

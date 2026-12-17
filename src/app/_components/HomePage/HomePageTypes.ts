@@ -52,8 +52,10 @@ export type IArticle = {
     title: string;
     content: string;
     date: string;
-    image: string;
-    imageAlt: string;
+
+    /** Leave out for an item with no picture. */
+    image?: string;
+    imageAlt?: string;
     imagePosition?: string;
     link?: string;
 };

@@ -1,4 +1,4 @@
-import React, { ChangeEvent, useEffect, useState } from 'react';
+import React, { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import {
     Card,
     CardContent,
@@ -20,9 +20,11 @@ import { useGame } from '@/app/_contexts/Game.context';
 import { ILobbyUserProps, IDeckSelectionCardProps } from '@/app/_components/Lobby/LobbyTypes';
 import LobbyReadyButtons from '@/app/_components/Lobby/_subcomponents/LobbyReadyButtons/LobbyReadyButtons';
 import StyledTextField from '@/app/_components/_sharedcomponents/_styledcomponents/StyledTextField';
+import SavedDeckOption from '@/app/_components/_sharedcomponents/SavedDeckOption/SavedDeckOption';
 import TestDeckButton from '@/app/_components/_sharedcomponents/TestDeckButton/TestDeckButton';
 import SegmentedControl from '@/app/_components/_sharedcomponents/SegmentedControl/SegmentedControl';
 import { fetchDeckData, determineDeckSource, DeckSource, DeckFetchError } from '@/app/_utils/fetchDeckData';
+import { noSavedDecksMessage, savedDecksForFormat } from '@/app/_utils/deckFormatUtils';
 import {
     IDeckValidationFailures,
     DeckValidationFailureReason,
@@ -54,7 +56,7 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         deckPreferencesHandlers,
         deckLink,
         setDeckLink,
-        savedDecks,
+        savedDecks: allSavedDecks,
         fetchDecks,
         // SWU Stats integration
         swuStatsDecks,
@@ -65,7 +67,7 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         swuStatsDecksError,
     } = useDeckManagement();
     
-    const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
+    const { showSavedDecks, favoriteDeck: chosenDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setSaveDeck } = deckPreferencesHandlers;
     
     const [showTooltip, setShowTooltip] = useState(false);
@@ -79,6 +81,13 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         cardPool: lobbyState?.cardPool || deckPreferences.matchConfig.cardPool,
         gamesToWinMode: lobbyState?.winHistory.gamesToWinMode || deckPreferences.matchConfig.gamesToWinMode,
     }
+
+    // only the saved decks that can be played in this lobby's format are offered (a 1v1 Twin Suns deck has two leaders)
+    const { decks: savedDecks, selectedDeckId } = useMemo(
+        () => savedDecksForFormat(allSavedDecks, chosenDeck, matchConfig.format),
+        [allSavedDecks, chosenDeck, matchConfig.format]
+    );
+    const favoriteDeck = useSwuStatsDecks && isSwuStatsLinked ? chosenDeck : selectedDeckId;
 
     // Bo3 state from lobbyState
     const winHistory = lobbyState?.winHistory || null;
@@ -536,12 +545,12 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
         >
             {savedDecks.length === 0 ? (
                 <MenuItem value="" disabled>
-                    No saved decks found
+                    {noSavedDecksMessage(matchConfig.format)}
                 </MenuItem>
             ) : (
                 savedDecks.map((deck) => (
                     <MenuItem key={deck.deckID} value={deck.deckID}>
-                        {deck.favourite ? '★ ' : ''}{deck.name}
+                        <SavedDeckOption deck={deck} />
                     </MenuItem>
                 ))
             )}

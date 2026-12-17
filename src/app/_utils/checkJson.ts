@@ -10,10 +10,10 @@ export interface DeckJSON {
         id: string;
         count: number;
     };
-    secondLeader?: {
+    secondleader?: {
         id: string;
         count: number;
-    };
+    } | null;
     base: {
         id: string;
         count: number;

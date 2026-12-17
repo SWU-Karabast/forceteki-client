@@ -6,7 +6,9 @@ import {
     CircularProgress,
     IconButton,
     Popover,
+    SxProps,
     TextField,
+    Theme,
     Tooltip,
     Typography,
     useMediaQuery
@@ -14,7 +16,7 @@ import {
 import Grid from '@mui/material/Grid';
 import DeckComponent from '@/app/_components/DeckPage/DeckComponent/DeckComponent';
 import { useParams, useRouter } from 'next/navigation';
-import { fetchDeckData, IDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
+import { fetchDeckData, IDeckCard, IDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
 import { cardImageLabel, s3CardImageURL } from '@/app/_utils/s3Utils';
 import { useCardImageLocale } from '@/app/_contexts/CardImageLocale.context';
 import { useImageLoadStatus } from '@/app/_hooks/useImageLoadStatus';
@@ -23,6 +25,7 @@ import PercentageCircle from '@/app/_components/DeckPage/DeckComponent/Percentag
 import AnimatedStatsTable from '@/app/_components/DeckPage/DeckComponent/AnimatedStatsTable';
 import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
 import ConfirmationDialog from '@/app/_components/_sharedcomponents/DeckPage/ConfirmationDialog';
+import TwinSunsDeckTag from '@/app/_components/_sharedcomponents/DeckPage/TwinSunsDeckTag';
 import { ErrorModal } from '@/app/_components/_sharedcomponents/Error/ErrorModal';
 import { getDeckFetchErrorContent } from '@/app/_utils/deckFetchErrorContent';
 import {
@@ -46,6 +49,47 @@ import CloseIcon from '@mui/icons-material/Close';
 import EditIcon from '@mui/icons-material/Edit';
 
 
+interface IDeckLeaderTileProps {
+    leader: IDeckCard | undefined;
+    sx: SxProps<Theme>;
+    previewOpen: boolean;
+    onMouseEnter: (event: React.MouseEvent<HTMLElement>) => void;
+    onMouseLeave: () => void;
+}
+
+const DeckLeaderTile: React.FC<IDeckLeaderTileProps> = ({ leader, sx, previewOpen, onMouseEnter, onMouseLeave }) => {
+    const locale = useCardImageLocale();
+    const imageUrl = leader ? s3CardImageURL(leader, locale, CardStyle.PlainLeader) : '';
+    const { status, imgProps } = useImageLoadStatus(imageUrl);
+    return (
+        <Box sx={sx}
+            aria-owns={previewOpen ? 'mouse-over-popover' : undefined}
+            aria-haspopup="true"
+            onMouseEnter={onMouseEnter}
+            onMouseLeave={onMouseLeave}
+            data-card-type="leader"
+            data-card-id={leader?.id}
+            data-card-not-deployed="true"
+            data-card-side="0"
+            data-card-url={imageUrl}
+        >
+            {leader && (
+                <Box
+                    component="img"
+                    src={imageUrl}
+                    alt=""
+                    draggable={false}
+                    {...imgProps}
+                    sx={cardImageFillContainSx}
+                />
+            )}
+            {leader && status === 'error' && (
+                <CardImageMissingOverlay label={cardImageLabel(leader, locale)} />
+            )}
+        </Box>
+    );
+};
+
 const DeckDetails: React.FC = () => {
     const router = useRouter();
     const { user } = useUser();
@@ -56,9 +100,7 @@ const DeckDetails: React.FC = () => {
     const deckId = params?.DeckId;
 
     const locale = useCardImageLocale();
-    const leaderImageUrl = deckData ? s3CardImageURL(deckData.leader, locale, CardStyle.PlainLeader) : '';
     const baseImageUrl = deckData ? s3CardImageURL(deckData.base, locale) : '';
-    const { status: leaderImageStatus, imgProps: leaderImgProps } = useImageLoadStatus(leaderImageUrl);
     const { status: baseImageStatus, imgProps: baseImgProps } = useImageLoadStatus(baseImageUrl);
 
     // Rename states
@@ -78,6 +120,9 @@ const DeckDetails: React.FC = () => {
     const hoverTimeout = React.useRef<number | undefined>(undefined);
     const open = Boolean(anchorElement);
     const [displayDeck, setDisplayDeck ] = useState<IDeckDetailedData | null>(null);
+
+    // only a 1v1 Twin Suns deck has a second leader
+    const secondLeader = deckData?.secondleader ?? undefined;
 
     // State for delete confirmation dialog
     const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false)
@@ -152,20 +197,22 @@ const DeckDetails: React.FC = () => {
         fetchDeckFromServer(deckId)
     }, [deckId]);
 
+    const hoveredLeaderId = anchorElement?.getAttribute('data-card-id') ?? deckData?.leader.id;
     const {
         aspectRatio,
         width,
         isFlipped,
     } = useLeaderCardFlipPreview({
         anchorElement,
-        cardId: deckData?.leader.id,
+        // the hovered leader, as a Twin Suns deck has two
+        cardId: hoveredLeaderId,
         setPreviewImage,
         frontCardStyle: CardStyle.PlainLeader,
         backCardStyle: CardStyle.Plain,
         isLeader: anchorElement?.getAttribute('data-card-type') === 'leader',
-        card: deckData?.leader ? {
+        card: hoveredLeaderId ? {
             onStartingSide: undefined,
-            id: deckData.leader.id
+            id: hoveredLeaderId
         } : undefined,
     });
 
@@ -368,6 +415,35 @@ const DeckDetails: React.FC = () => {
             width: '14rem',
             height: '10.18rem',
         },
+        singleLeaderStyle: {
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+        },
+        // Two leaders overlap, the second down and to the right, as the lobby shows a 1v1 Twin Suns player's leaders
+        twoLeadersBox: {
+            display: 'grid',
+            alignItems: 'start',
+            width: '16rem',
+            flexShrink: 0,
+            gridTemplateColumns: 'repeat(10, minmax(0, 1fr))',
+            '& > :first-of-type': {
+                gridArea: '1 / 1 / 2 / 8',
+            },
+            '& > :last-of-type': {
+                gridArea: '1 / 4 / 2 / 11',
+                marginTop: '30%',
+            },
+            // a hovered leader comes to the front, so the one behind can be seen in full
+            '& > :hover': {
+                zIndex: 1,
+            },
+        },
+        leaderOfTwoStyle: {
+            position: 'relative',
+            width: '100%',
+            aspectRatio: '1.39',
+        },
         boxGeneralStylingBase: {
             backgroundColor: 'transparent',
             width: '14rem',
@@ -456,6 +532,10 @@ const DeckDetails: React.FC = () => {
             display:'flex',
             flexDirection: 'column',
             alignItems:'start',
+        },
+        twinSunsTag: {
+            mt: '4px',
+            mb: '2px',
         },
         renameContainer: {
             display: 'flex',
@@ -549,30 +629,24 @@ const DeckDetails: React.FC = () => {
                         <PreferenceButton variant={'standard'} buttonFnc={handleBackButton}/>
                     </Box>
 
-                    {/* Leader + Base */}
+                    {/* Leader(s) + Base */}
                     <Box sx={styles.leaderBaseContainer}>
-                        <Box sx={{ ...styles.boxGeneralStylingLeader, position: 'relative' }}
-                            aria-owns={open ? 'mouse-over-popover' : undefined}
-                            aria-haspopup="true"
-                            onMouseEnter={handlePreviewOpen}
-                            onMouseLeave={handlePreviewClose}
-                            data-card-type="leader"
-                            data-card-not-deployed="true"
-                            data-card-side="0"
-                            data-card-url={leaderImageUrl}
-                        >
-                            {deckData && (
-                                <Box
-                                    component="img"
-                                    src={leaderImageUrl}
-                                    alt=""
-                                    draggable={false}
-                                    {...leaderImgProps}
-                                    sx={cardImageFillContainSx}
+                        <Box sx={secondLeader ? styles.twoLeadersBox : styles.boxGeneralStylingLeader}>
+                            <DeckLeaderTile
+                                leader={deckData?.leader}
+                                sx={secondLeader ? styles.leaderOfTwoStyle : styles.singleLeaderStyle}
+                                previewOpen={open}
+                                onMouseEnter={handlePreviewOpen}
+                                onMouseLeave={handlePreviewClose}
+                            />
+                            {secondLeader && (
+                                <DeckLeaderTile
+                                    leader={secondLeader}
+                                    sx={styles.leaderOfTwoStyle}
+                                    previewOpen={open}
+                                    onMouseEnter={handlePreviewOpen}
+                                    onMouseLeave={handlePreviewClose}
                                 />
-                            )}
-                            {deckData && leaderImageStatus === 'error' && (
-                                <CardImageMissingOverlay label={cardImageLabel(deckData.leader, locale)} />
                             )}
                         </Box>
                         <Box sx={{ ...styles.boxGeneralStylingBase, position: 'relative' }}
@@ -670,6 +744,7 @@ const DeckDetails: React.FC = () => {
                                 </Tooltip>
                             </Box>
                         )}
+                        {secondLeader && <TwinSunsDeckTag sx={styles.twinSunsTag} />}
                         { opponentStats && (
                             <Box>
                                 <Tooltip title="Download as CSV">
