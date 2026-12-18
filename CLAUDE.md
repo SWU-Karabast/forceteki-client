@@ -106,11 +106,36 @@ mints a uuid into `localStorage.anonymousUserId` when there is no session, and d
 wrap handlers in `withAdminAuth(role, handler)`, which delegates the role check to the backend and is a
 no-op in development.
 
+### Secrets storage
+
+Server-side secrets (NextAuth, the OAuth clients, SWUStats/SWUBase, `INTRASERVICE_SECRET`) are read from
+`process.env`. In production they come from a JSON bundle in AWS Secrets Manager: `ensureStoredSecretsAsync`
+(`_services/SecretsStorage.ts`) copies the keys in `SECRETS_STORAGE_KEYS` into `process.env`, once per server
+instance. It loads the bundle only when `SECRETS_STORAGE_ID` names it, so local development reads `.env.local` and
+never touches AWS. AWS access, for this and for S3, comes from the Amplify compute role, never from keys in env vars.
+
+- **Await `ensureStoredSecretsAsync()` before reading one of these keys, inside the request that needs it.** Never
+  read one at module level, or load the bundle at server startup (`instrumentation.ts`): on Amplify the compute
+  role's credentials are missing then, so the load fails. For NextAuth, use `getAuthOptionsAsync()`.
+- **A new server secret** needs its key added to `SECRETS_STORAGE_KEYS` and to the bundle. The allowlist is
+  deliberate: the bundle is shared with the backend and holds values this app must not load, including AWS keys that
+  would replace the compute role.
+- The loader never throws and never logs values, only key names. A failure leaves the environment as it was, and a
+  later request tries again.
+- `NEXT_PUBLIC_*` values are compiled into the browser bundle at build time, so they stay ordinary build env vars.
+
 ### Server settings / maintenance
 
-`ServerSettings.context` polls the backend every 20s. `gamesEnabled` defaults to **false**, so an
-unreachable backend reads as maintenance; gate maintenance UI on `hasLoaded` too, or every page load
-flashes it. The client-side gate is presentation only — the server 503s anyway.
+`ServerSettings.context` fetches the settings only while a component that shows them (`useServerSettings`) is
+mounted and the tab is visible: on mount or when the tab is shown again, then every 2 minutes, or every 15 seconds
+while the server says games are disabled. Creating, joining and queueing send straight away: the server refuses them
+during maintenance with a 503 carrying the message, and the form passes it to `showGamesDisabled`. Rematch, requeue
+and the Bo3 buttons go over the socket, where nothing comes back to show maintenance from, so they check first with
+`ifGamesEnabled` / `checkGamesEnabledAsync`; only the server saying games are disabled stops them, and a check that
+fails or takes over 2 seconds lets them go. All three come from `useServerSettingsActions`, which does not poll on
+its own. `gamesEnabled` defaults to **false**, so an unreachable backend reads as maintenance (after two failed checks
+in a row); gate maintenance UI on `hasLoaded` too, or every page load flashes it. The client-side gate is presentation
+only — the server 503s anyway.
 
 ### Tests
 

@@ -1,9 +1,11 @@
 import {
     IFindUserResponse, IModActionResponse,
-    ICosmeticEntity, IServerSettings,
+    ICosmeticEntity, IServerSettings, IServerRolesResponse,
+    FeatureFlagUpdate, IFeatureFlagState,
     IPlayerReportDetailResponse, IPlayerReportListQuery, IPlayerReportListResponse, IPlayerReportUpdateResponse,
     PlayerReportStatusUpdate
 } from '../_components/_sharedcomponents/Preferences/Preferences.types';
+import { FeatureFlag, ServerRole } from '../_constants/constants';
 
 
 /** An error answer from the game node: its message, and the HTTP status it came with. */
@@ -29,7 +31,9 @@ export class ServerApiService {
                 ...options,
                 credentials: 'include', // Include cookies in cross-origin requests
                 headers: {
-                    'Content-Type': 'application/json',
+                    // only on a request with a body: on a GET it describes nothing, and it makes the browser send a
+                    // preflight request before every cross-origin one
+                    ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
                     ...options?.headers,
                 },
             });
@@ -286,5 +290,45 @@ export class ServerApiService {
                 body: JSON.stringify(updates),
             }
         );
+    }
+
+    // Server role API methods (admin only)
+    public static async getServerRolesAsync(): Promise<IServerRolesResponse> {
+        return await this.fetchWithErrorHandling<IServerRolesResponse>(
+            `${this.baseUrl}/api/mod/server-roles`,
+            { method: 'GET' }
+        );
+    }
+
+    /** Grants a role to a user, or takes it away; answers with the roles as they now stand. */
+    public static async setServerRoleAsync(userId: string, role: ServerRole, granted: boolean): Promise<IServerRolesResponse> {
+        return await this.fetchWithErrorHandling<IServerRolesResponse>(
+            `${this.baseUrl}/api/mod/server-roles`,
+            {
+                method: 'POST',
+                body: JSON.stringify({ userId, role, granted }),
+            }
+        );
+    }
+
+    // Feature flag API methods (admin only)
+    public static async getFeatureFlagsAsync(): Promise<IFeatureFlagState[]> {
+        const response = await this.fetchWithErrorHandling<{ success: boolean; flags: IFeatureFlagState[] }>(
+            `${this.baseUrl}/api/mod/feature-flags`,
+            { method: 'GET' }
+        );
+        return response.flags;
+    }
+
+    /** Changes who a flag is on for; answers with the flag as it now stands. */
+    public static async updateFeatureFlagAsync(flag: FeatureFlag, updates: FeatureFlagUpdate): Promise<IFeatureFlagState> {
+        const response = await this.fetchWithErrorHandling<{ success: boolean; flag: IFeatureFlagState }>(
+            `${this.baseUrl}/api/mod/feature-flags/${encodeURIComponent(flag)}`,
+            {
+                method: 'POST',
+                body: JSON.stringify(updates),
+            }
+        );
+        return response.flag;
     }
 }

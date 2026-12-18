@@ -3,14 +3,14 @@ import { Alert, Box, Divider, FormControlLabel, Switch, TextField, Typography } 
 import PreferenceButton from '@/app/_components/_sharedcomponents/Preferences/_subComponents/PreferenceButton';
 import ConfirmationDialog from '@/app/_components/_sharedcomponents/DeckPage/ConfirmationDialog';
 import { ServerApiService } from '@/app/_services/ServerApiService';
-import { useServerSettings } from '@/app/_contexts/ServerSettings.context';
+import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { IServerSettings } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 import { useDateFormat } from '@/app/_hooks/useDateFormat';
 import { formatDateTime } from '@/app/_utils/dateFormatUtils';
 
 const ServerControlsTab: React.FC = () => {
     const dateFormat = useDateFormat();
-    const { refreshServerSettings } = useServerSettings();
+    const { refreshServerSettings } = useServerSettingsActions();
 
     const [settings, setSettings] = useState<IServerSettings | null>(null);
     const [maintenanceMessage, setMaintenanceMessage] = useState('');

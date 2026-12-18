@@ -9,7 +9,11 @@ export const theme: Theme = createTheme({
         text: {
             primary: '#fff',
             secondary: '#fff'
-        }
+        },
+        // the color keyword names are printed in, and what marks a card revealed to be played using one (Plot)
+        keyword: {
+            main: '#e4951e',
+        },
     },
     breakpoints: {
         values: {

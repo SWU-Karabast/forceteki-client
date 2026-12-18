@@ -1,14 +1,17 @@
 import React from 'react';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/app/_utils/auth';
+import { getAuthOptionsAsync } from '@/app/_utils/auth';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Link from 'next/link';
 import ModPageClient from './ModPageClient';
 import { ServerApiService } from '../_services/ServerApiService';
 
+// never prerendered: the build must not try to load the stored secrets
+export const dynamic = 'force-dynamic';
+
 async function checkModAccess(): Promise<boolean> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(await getAuthOptionsAsync());
 
     if (!session?.user?.id) {
         return false;
@@ -24,7 +27,7 @@ async function checkModAccess(): Promise<boolean> {
 }
 
 async function checkAdminAccess(): Promise<boolean> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(await getAuthOptionsAsync());
 
     if (!session?.user?.id) {
         return false;
@@ -39,7 +42,7 @@ async function checkAdminAccess(): Promise<boolean> {
 }
 
 export default async function ModPage() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(await getAuthOptionsAsync());
 
     // Check if user is logged in
     if (!session?.user) {

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, Typography, Divider } from '@mui/material';
 import JoinableGame from '../_subcomponents/JoinableGame/JoinableGame';
 import GamesInProgress from '../_subcomponents/GamesInProgress/GamesInProgress';
 import { ILobby } from '../HomePageTypes';
-import { SwuGameFormat } from '@/app/_constants/constants';
+import { SwuGameFormat, LobbyFormatConfigs, getLobbyFormatConfigs } from '@/app/_constants/constants';
+import { useUser } from '@/app/_contexts/User.context';
 
 // Lobbies are grouped by format: these first, in this order, then every other format in enum order.
 // Lobbies whose format the client doesn't know yet still show, at the end.
@@ -36,6 +37,14 @@ const fetchLobbies = async (setLobbies: (lobbies: ILobby[]) => void) => {
 
 const PublicGames: React.FC = () => {
     const [lobbies, setLobbies] = useState<ILobby[]>([]);
+    const { user } = useUser();
+
+    // Lobbies in a format this user may not create (one behind a feature flag they don't have) are not listed.
+    const hiddenFormats = useMemo(() => {
+        const allowedFormats = getLobbyFormatConfigs(user?.featureFlags).map((config) => config.format);
+        return LobbyFormatConfigs.map((config) => config.format).filter((format) => !allowedFormats.includes(format));
+    }, [user?.featureFlags]);
+    const visibleLobbies = lobbies.filter((lobby) => !hiddenFormats.includes(lobby.format));
 
     useEffect(() => {
         let count = 0;
@@ -84,10 +93,10 @@ const PublicGames: React.FC = () => {
                 <Typography variant="h2">Public Games</Typography>
                 <Typography variant="h3">Available Lobbies</Typography>
                 <Divider sx={styles.divider} />
-                {lobbies.length === 0 && (
+                {visibleLobbies.length === 0 && (
                     <Typography variant="body1" sx={{ textAlign: 'center' }}>No available lobbies at the moment.</Typography>
                 )}
-                {sortLobbiesByFormat(lobbies).map((lobby) => (
+                {sortLobbiesByFormat(visibleLobbies).map((lobby) => (
                     <JoinableGame key={lobby.id} lobby={lobby} />
                 ))}
                 <GamesInProgress />

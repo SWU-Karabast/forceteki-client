@@ -22,7 +22,7 @@ interface IProps {
 function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType }: IProps) {
     const router = useRouter();
     const { sendLobbyMessage, sendMessage, resetStates, lobbyState, connectedPlayer, isSpectator, statsSubmitNotification, gameState, getOpponent, isAnonymousPlayer } = useGame();
-    const { gamesEnabled, maintenanceMessage, hasLoaded } = useServerSettings();
+    const { gamesEnabled, maintenanceMessage, hasLoaded, ifGamesEnabled } = useServerSettings();
     const { user } = useUser();
     const [karabastStatsMessage, setKarabastStatsMessage] = useState<{ type: string; message: string } | null>(null);
     const [swuStatsMessage, setSwuStatsMessage] = useState<{ type: string; message: string } | null>(null);
@@ -293,7 +293,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                         <PreferenceButton
                             variant={'standard'}
                             text={readyForNextGameButtonText}
-                            buttonFnc={handleProceedToNextGame}
+                            buttonFnc={ifGamesEnabled(handleProceedToNextGame)}
                             disabled={readyForNextGameButtonDisabled}
                             sx={hasConfirmedNextGame ? {
                                 minWidth: '140px',
@@ -341,7 +341,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                         <PreferenceButton
                             variant={'standard'}
                             text={newBo3ButtonText}
-                            buttonFnc={handleNewBo3RequestOrConfirm}
+                            buttonFnc={ifGamesEnabled(handleNewBo3RequestOrConfirm)}
                             disabled={newBo3ButtonDisabled}
                         />
                         <Typography sx={styles.typeographyStyle}>
@@ -357,7 +357,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                 {/* Requeue - Bo3 QuickMatch set complete only */}
                 {isBo3Mode && isBo3SetComplete && isQuickMatch && !isSpectator && !isMaintenanceMode && (
                     <Box sx={styles.contentContainer}>
-                        <PreferenceButton variant={'standard'} text={'Requeue'} buttonFnc={handleRequeue} />
+                        <PreferenceButton variant={'standard'} text={'Requeue'} buttonFnc={ifGamesEnabled(handleRequeue)} />
                         <Typography sx={styles.typeographyStyle}>
                             Reenter the queue for a new opponent.
                         </Typography>
@@ -435,7 +435,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                         {/* Requeue - QuickMatch only */}
                         {isQuickMatch && (
                             <Box sx={styles.contentContainer}>
-                                <PreferenceButton variant={'standard'} text={'Requeue'} buttonFnc={handleRequeue} />
+                                <PreferenceButton variant={'standard'} text={'Requeue'} buttonFnc={ifGamesEnabled(handleRequeue)} />
                                 <Typography sx={styles.typeographyStyle}>
                                     Reenter the queue for a new opponent.
                                 </Typography>
@@ -448,7 +448,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                                 <PreferenceButton
                                     variant={'standard'}
                                     text={resetButtonText}
-                                    buttonFnc={handleResetRequestOrConfirm}
+                                    buttonFnc={ifGamesEnabled(handleResetRequestOrConfirm)}
                                     disabled={resetButtonDisabled}
                                 />
                                 <Typography sx={styles.typeographyStyle}>
@@ -462,7 +462,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                             <PreferenceButton
                                 variant={'standard'}
                                 text={regularButtonText}
-                                buttonFnc={handleRegularRequestOrConfirm}
+                                buttonFnc={ifGamesEnabled(handleRegularRequestOrConfirm)}
                                 disabled={regularButtonDisabled}
                             />
                             <Typography sx={styles.typeographyStyle}>
@@ -479,7 +479,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                             <PreferenceButton
                                 variant={'standard'}
                                 text={convertToBo3ButtonText}
-                                buttonFnc={handleConvertToBo3RequestOrConfirm}
+                                buttonFnc={ifGamesEnabled(handleConvertToBo3RequestOrConfirm)}
                                 disabled={convertToBo3ButtonDisabled}
                             />
                             <Typography sx={styles.typeographyStyle}>

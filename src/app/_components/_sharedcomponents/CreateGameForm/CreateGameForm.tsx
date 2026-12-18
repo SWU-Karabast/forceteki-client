@@ -16,11 +16,12 @@ import StyledTextField from '../_styledcomponents/StyledTextField';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
+import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { fetchDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
 import {
     IDeckValidationFailures
 } from '@/app/_validators/DeckValidation/DeckValidationTypes';
-import { SwuGameFormat, SupportedDeckSources, GamesToWinMode, LobbyFormatConfigs, IMatchConfiguration, DefaultFormat, CardPool, getFormatsFromConfig, getFormatConfig } from '@/app/_constants/constants';
+import { SwuGameFormat, SupportedDeckSources, GamesToWinMode, getLobbyFormatConfigs, IMatchConfiguration, DefaultFormat, CardPool, getFormatsFromConfig, getFormatConfig } from '@/app/_constants/constants';
 import { getDeckFetchErrorContent } from '@/app/_utils/deckFetchErrorContent';
 import { parseInputAsDeckData } from '@/app/_utils/checkJson';
 import { StoredDeck } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
@@ -94,12 +95,13 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
 }) => {
     const router = useRouter();
     const { user, isLoading: userLoading } = useUser();
+    const { showGamesDisabled } = useServerSettingsActions();
     
     const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
 
-    const formatConfigs = LobbyFormatConfigs;
-    const formats = getFormatsFromConfig(formatConfigs);
+    const formatConfigs = useMemo(() => getLobbyFormatConfigs(user?.featureFlags), [user?.featureFlags]);
+    const formats = useMemo(() => getFormatsFromConfig(formatConfigs), [formatConfigs]);
     const lobbyConfig: IMatchConfiguration = useMemo(() => {
         const valueOrDefault = <TValue,>(value: TValue, values: TValue[], defaultValue: TValue) => {
             return values.includes(value) ? value : defaultValue;
@@ -262,6 +264,11 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
             );
             const result = await response.json();
             if (!response.ok) {
+                if (response.status === 503) {
+                    // games are disabled; the refusal carries the maintenance message
+                    showGamesDisabled(result.message);
+                    return;
+                }
                 const errors = result.errors || {};
                 if(response.status === 403){
                     setError('You must wait at least 20s before creating a new game.',
