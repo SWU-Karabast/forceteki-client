@@ -2,6 +2,7 @@ import {
     IPlayerReport,
     IPlayerReportLog,
     IPlayerReportPlayerContext,
+    IRelatedOpenReports,
     PlayerReportListSort,
 } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 
@@ -32,6 +33,9 @@ export interface IReportListProps {
 
     /** Reports matching the filters over all pages */
     total: number;
+
+    /** Open reports against each reported player in `reports`; more than one is pointed out in the list */
+    openReportCountByReportedPlayer: Record<string, number>;
     loading: boolean;
     error: string | null;
     hasMore: boolean;
@@ -57,6 +61,14 @@ export interface IReportDetailDialogProps {
 
     /** Opens the player in the Find User tab */
     onOpenPlayerProfile: (playerId: string) => void;
+
+    /** Shows another report in the dialog instead */
+    onOpenReport: (reportId: string) => void;
+}
+
+export interface IRelatedOpenReportsProps {
+    related: IRelatedOpenReports;
+    onOpenReport: (reportId: string) => void;
 }
 
 export interface IReportPlayerPanelProps {
@@ -90,6 +102,9 @@ export interface IReportActionPanelProps {
 
     /** The selected player; anonymous players (no profile) cannot be targeted by mod actions */
     target: IPlayerReportPlayerContext;
+
+    /** Other open reports against the target, which the moderator can close along with this ticket */
+    otherOpenReportIds: string[];
 
     /** Called with the server message after an action was issued; `isWarning` when a follow-up step failed */
     onActionApplied: (message: string, isWarning?: boolean) => Promise<void> | void;

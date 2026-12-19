@@ -2,7 +2,15 @@ import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { ModActionType } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 import { getMuteDisplayText } from '@/app/_utils/ModerationUtils';
-import { RECENT_FALSE_REPORT_DAYS } from '@/app/_utils/playerReportUtils';
+import {
+    daysSince,
+    formatAccountAge,
+    formatTimeAgoPhrase,
+    MODERATION_STANDING_STYLES,
+    NEW_ACCOUNT_DAYS,
+    RECENT_FALSE_REPORT_DAYS,
+} from '@/app/_utils/playerReportUtils';
+import PlayerProfileTooltip from './PlayerProfileTooltip';
 import { IReportPlayerPanelProps } from './reportTypes';
 
 /**
@@ -32,6 +40,10 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
         muteText = 'Muted';
     }
 
+    const standingStyle = MODERATION_STANDING_STYLES[context.standing];
+    const accountAgeDays = daysSince(context.createdAt);
+    const isNewAccount = accountAgeDays !== null && accountAgeDays < NEW_ACCOUNT_DAYS;
+
     // ----------------Styles----------------//
     const styles = {
         card: {
@@ -60,10 +72,13 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
             gap: '0.5rem',
         },
         name: {
-            color: 'white',
+            color: standingStyle.color,
             fontSize: '1.05rem',
             fontWeight: 600,
             mb: 0,
+            cursor: 'help',
+            textDecoration: 'underline dotted',
+            textUnderlineOffset: '3px',
         },
         profileLink: {
             color: '#64b5f6',
@@ -106,7 +121,9 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
         <Box sx={styles.card} onClick={onSelect} role="button" aria-pressed={selected}>
             <Typography sx={styles.roleLabel}>{roleLabel}{selected ? ' · selected' : ''}</Typography>
             <Box sx={styles.nameRow}>
-                <Typography sx={styles.name}>{context.username}</Typography>
+                <PlayerProfileTooltip context={context}>
+                    <Typography sx={styles.name} aria-label={`${context.username}: ${standingStyle.label}`}>{context.username}</Typography>
+                </PlayerProfileTooltip>
                 {/* Players without a profile cannot be found in Find User */}
                 {context.createdAt && (
                     <Typography
@@ -122,6 +139,12 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
             </Box>
             {context.username !== usernameAtReport && (
                 <Typography sx={styles.renamedHint}>was {usernameAtReport} at report time</Typography>
+            )}
+            {context.createdAt && (
+                <Typography sx={isNewAccount ? styles.statWarning : styles.stat}>
+                    Account {formatAccountAge(context.createdAt)} old{isNewAccount ? ' (new)' : ''}
+                    {context.lastLogin ? ` · last login ${formatTimeAgoPhrase(context.lastLogin)}` : ''}
+                </Typography>
             )}
             <Typography sx={styles.stat}>Reports against: {context.reportsAgainst.length}</Typography>
             <Typography sx={styles.stat}>Reports filed: {context.reportsFiled.length}</Typography>

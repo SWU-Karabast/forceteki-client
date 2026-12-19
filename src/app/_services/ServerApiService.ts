@@ -3,7 +3,7 @@ import {
     ICosmeticEntity, IServerSettings, IServerRolesResponse,
     FeatureFlagUpdate, IFeatureFlagState,
     IPlayerReportDetailResponse, IPlayerReportListQuery, IPlayerReportListResponse, IPlayerReportUpdateResponse,
-    PlayerReportStatusUpdate
+    ISameUsernameSummary, PlayerReportStatusUpdate
 } from '../_components/_sharedcomponents/Preferences/Preferences.types';
 import { FeatureFlag, ServerRole } from '../_constants/constants';
 
@@ -256,6 +256,14 @@ export class ServerApiService {
         return await this.fetchWithErrorHandling<IPlayerReportDetailResponse>(
             `${this.baseUrl}/api/mod/reports/${encodeURIComponent(reportId)}`
         );
+    }
+
+    /** Other accounts with the player's current username; the server looks them up on each call */
+    public static async getSameUsernameAccountsAsync(playerId: string): Promise<ISameUsernameSummary> {
+        const { total, accounts } = await this.fetchWithErrorHandling<{ success: boolean } & ISameUsernameSummary>(
+            `${this.baseUrl}/api/mod/players/${encodeURIComponent(playerId)}/same-username`
+        );
+        return { total, accounts };
     }
 
     /** Closes the report with an outcome, or opens it again */
