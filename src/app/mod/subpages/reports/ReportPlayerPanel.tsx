@@ -1,13 +1,12 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import { ModActionType, ModerationStanding } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
+import { ModActionType } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 import { getMuteDisplayText } from '@/app/_utils/ModerationUtils';
 import {
     daysSince,
     formatAccountAge,
     formatTimeAgoPhrase,
     MODERATION_STANDING_STYLES,
-    mostSevereStanding,
     NEW_ACCOUNT_DAYS,
     RECENT_FALSE_REPORT_DAYS,
 } from '@/app/_utils/playerReportUtils';
@@ -44,19 +43,6 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
     const standingStyle = MODERATION_STANDING_STYLES[context.standing];
     const accountAgeDays = daysSince(context.createdAt);
     const isNewAccount = accountAgeDays !== null && accountAgeDays < NEW_ACCOUNT_DAYS;
-
-    // Players without a profile have no name of their own to compare
-    const sameUsername = context.createdAt ? context.sameUsername : undefined;
-    let sameUsernameText: string | null = null;
-    let sameUsernameColor = '#B0B0B0';
-    if (sameUsername === null) {
-        sameUsernameText = 'Same-name check failed';
-    } else if (sameUsername && sameUsername.total > 0) {
-        const worst = mostSevereStanding(sameUsername.accounts.map((account) => account.standing));
-        sameUsernameText = `${sameUsername.total} other account${sameUsername.total === 1 ? '' : 's'} with this name`
-            + (worst === ModerationStanding.Clean ? '' : ` (${MODERATION_STANDING_STYLES[worst].label.toLowerCase()})`);
-        sameUsernameColor = MODERATION_STANDING_STYLES[worst].color;
-    }
 
     // ----------------Styles----------------//
     const styles = {
@@ -130,7 +116,6 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
             mb: 0,
         },
     };
-    const sameUsernameStyle = { ...styles.stat, color: sameUsernameColor };
 
     return (
         <Box sx={styles.card} onClick={onSelect} role="button" aria-pressed={selected}>
@@ -161,7 +146,6 @@ const ReportPlayerPanel: React.FC<IReportPlayerPanelProps> = ({ roleLabel, conte
                     {context.lastLogin ? ` · last login ${formatTimeAgoPhrase(context.lastLogin)}` : ''}
                 </Typography>
             )}
-            {sameUsernameText && <Typography sx={sameUsernameStyle}>{sameUsernameText}</Typography>}
             <Typography sx={styles.stat}>Reports against: {context.reportsAgainst.length}</Typography>
             <Typography sx={styles.stat}>Reports filed: {context.reportsFiled.length}</Typography>
             {!!recentFalseReportCount && (

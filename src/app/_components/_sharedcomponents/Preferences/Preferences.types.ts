@@ -353,6 +353,7 @@ export interface ISameUsernameAccount {
     standing: ModerationStanding;
 }
 
+/** Other accounts with a player's current username, fetched when the player's profile is opened on hover */
 export interface ISameUsernameSummary {
 
     /** Every other account with the name, ignoring case */
@@ -373,9 +374,6 @@ export interface IPlayerReportPlayerContext {
 
     /** Whether the player has an active or past mute or forced rename */
     standing: ModerationStanding;
-
-    /** Other accounts with the same current username; null if the server could not look them up */
-    sameUsername: ISameUsernameSummary | null;
     activeRename: IActiveModActionCacheEntry | null;
     activeReportingDisabledId: string | null;
     activeUsernameChangesBlockedId: string | null;

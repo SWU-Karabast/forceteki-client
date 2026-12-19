@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Tooltip, Typography } from '@mui/material';
 import {
     IPlayerReportPlayerContext,
+    ISameUsernameSummary,
+    ModerationStanding,
     PlayerReportStatus,
 } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
+import { ServerApiService } from '@/app/_services/ServerApiService';
 import { useDateFormat } from '@/app/_hooks/useDateFormat';
 import { buildUserHistory, formatDate, getModActionEntryLabel, getUsernameChangeLabel } from '@/app/_utils/ModerationUtils';
 import {
@@ -12,6 +15,7 @@ import {
     getOffenseLabel,
     getOutcomeOption,
     MODERATION_STANDING_STYLES,
+    mostSevereStanding,
     OPEN_TICKET_COLOR,
     playerFromReportContext,
 } from '@/app/_utils/playerReportUtils';
@@ -20,6 +24,13 @@ import {
 const MAX_HISTORY_SHOWN = 5;
 const MAX_REPORTS_SHOWN = 3;
 
+/** Where the same-name lookup is for the hovered player; it is fetched the first time the profile opens */
+type SameUsernameState =
+    | { status: 'notLoaded' }
+    | { status: 'loading' }
+    | { status: 'loaded'; summary: ISameUsernameSummary }
+    | { status: 'failed' };
+
 interface IPlayerProfileTooltipProps {
     context: IPlayerReportPlayerContext;
     children: React.ReactElement;
@@ -27,13 +38,35 @@ interface IPlayerProfileTooltipProps {
 
 /**
  * The player's profile as Find User shows it, in short, when hovering their name on a report ticket: account
- * dates and ID, active restrictions, recent history and reports, and other accounts with the same name.
+ * dates and ID, active restrictions, recent history and reports, and other accounts with the same name. The
+ * same-name accounts cost the server a lookup per account, so they are only asked for once the profile opens.
  */
 const PlayerProfileTooltip: React.FC<IPlayerProfileTooltipProps> = ({ context, children }) => {
     const dateFormat = useDateFormat();
     const standing = MODERATION_STANDING_STYLES[context.standing];
     const player = playerFromReportContext(context);
     const history = buildUserHistory(context.modActions, context.usernameChanges);
+    const [sameUsername, setSameUsername] = useState<SameUsernameState>({ status: 'notLoaded' });
+
+    // Players without a profile have no name of their own to compare
+    const hasProfile = !!context.createdAt;
+
+    useEffect(() => {
+        setSameUsername({ status: 'notLoaded' });
+    }, [context.playerId]);
+
+    const loadSameUsername = useCallback(async () => {
+        if (!hasProfile || sameUsername.status === 'loading' || sameUsername.status === 'loaded') {
+            return;
+        }
+        setSameUsername({ status: 'loading' });
+        try {
+            const summary = await ServerApiService.getSameUsernameAccountsAsync(context.playerId);
+            setSameUsername({ status: 'loaded', summary });
+        } catch {
+            setSameUsername({ status: 'failed' });
+        }
+    }, [context.playerId, hasProfile, sameUsername.status]);
 
     const activeRestrictions = [
         context.isMuted && 'Muted',
@@ -149,16 +182,24 @@ const PlayerProfileTooltip: React.FC<IPlayerProfileTooltipProps> = ({ context, c
     );
 
     const renderSameUsername = () => {
-        const summary = context.sameUsername;
-        if (!summary) {
+        if (sameUsername.status === 'notLoaded' || sameUsername.status === 'loading') {
+            return <Typography sx={styles.muted}>Checking…</Typography>;
+        }
+        if (sameUsername.status === 'failed') {
             return <Typography sx={styles.muted}>Could not check for other accounts with this name.</Typography>;
         }
+        const { summary } = sameUsername;
         if (summary.total === 0) {
             return <Typography sx={styles.muted}>No other account uses this name.</Typography>;
         }
+        const worst = mostSevereStanding(summary.accounts.map((account) => account.standing));
         const unchecked = summary.total - summary.accounts.length;
         return (
             <>
+                <Typography sx={{ ...styles.line, color: MODERATION_STANDING_STYLES[worst].color }}>
+                    {summary.total} other account{summary.total === 1 ? '' : 's'}
+                    {worst === ModerationStanding.Clean ? '' : ` (${MODERATION_STANDING_STYLES[worst].label.toLowerCase()})`}
+                </Typography>
                 {summary.accounts.map((account) => (
                     <Typography key={account.playerId} sx={styles.line}>
                         <Box component="span" sx={{ color: MODERATION_STANDING_STYLES[account.standing].color, fontWeight: 600 }}>
@@ -177,6 +218,7 @@ const PlayerProfileTooltip: React.FC<IPlayerProfileTooltipProps> = ({ context, c
             placement="bottom-start"
             enterDelay={300}
             describeChild
+            onOpen={() => void loadSameUsername()}
             componentsProps={{ tooltip: { sx: styles.tooltip } }}
             title={(
                 <Box>
@@ -195,7 +237,7 @@ const PlayerProfileTooltip: React.FC<IPlayerProfileTooltipProps> = ({ context, c
                     <Typography sx={styles.section}>Reports</Typography>
                     {renderReports()}
 
-                    {context.createdAt && (
+                    {hasProfile && (
                         <>
                             <Typography sx={styles.section}>Same Username</Typography>
                             {renderSameUsername()}
