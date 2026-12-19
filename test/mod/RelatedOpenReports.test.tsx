@@ -43,11 +43,16 @@ describe('RelatedOpenReports', () => {
         ],
     };
 
-    it('lists the related tickets, says how many are not listed and opens one on click', () => {
+    it('starts collapsed to its title, then lists the related tickets, says how many are not listed and opens one on click', () => {
         const onOpenReport = vi.fn();
         render(<RelatedOpenReports related={related} onOpenReport={onOpenReport} />);
 
-        expect(screen.getByText('3 other open reports against this player or from this lobby')).toBeTruthy();
+        const toggle = screen.getByRole('button', { name: /3 other open reports against this player or from this lobby/ });
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByText(/same lobby/)).toBeNull();
+
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
         expect(screen.getByText(/same lobby/)).toBeTruthy();
         expect(screen.getByText('and 1 more')).toBeTruthy();
 

@@ -1,5 +1,7 @@
-import React from 'react';
-import { Box, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, ButtonBase, Typography } from '@mui/material';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { useDateFormat } from '@/app/_hooks/useDateFormat';
 import { formatDate } from '@/app/_utils/ModerationUtils';
 import { formatTimeAgoPhrase, getOffenseLabel } from '@/app/_utils/playerReportUtils';
@@ -7,10 +9,12 @@ import { IRelatedOpenReportsProps } from './reportTypes';
 
 /**
  * Other open tickets against the same player or from the same lobby, so they are handled together rather than by
- * two moderators who each see only one of them. Each opens in place of the current ticket.
+ * two moderators who each see only one of them. Collapsed to its title at first, so a long list does not push the
+ * ticket down; each entry opens in place of the current ticket.
  */
 const RelatedOpenReports: React.FC<IRelatedOpenReportsProps> = ({ related, onOpenReport }) => {
     const dateFormat = useDateFormat();
+    const [expanded, setExpanded] = useState(false);
     if (related.total === 0) {
         return null;
     }
@@ -24,11 +28,23 @@ const RelatedOpenReports: React.FC<IRelatedOpenReportsProps> = ({ related, onOpe
             padding: '0.5rem 0.75rem',
             backgroundColor: 'rgba(224, 160, 48, 0.08)',
         },
+        toggle: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            width: '100%',
+            textAlign: 'left' as const,
+            borderRadius: '4px',
+            color: '#F0C060',
+        },
         title: {
             color: '#F0C060',
             fontSize: '0.9rem',
             fontWeight: 600,
-            mb: '0.25rem',
+            mb: 0,
+        },
+        list: {
+            mt: '0.25rem',
         },
         row: {
             display: 'flex',
@@ -53,37 +69,44 @@ const RelatedOpenReports: React.FC<IRelatedOpenReportsProps> = ({ related, onOpe
 
     return (
         <Box sx={styles.box}>
-            <Typography sx={styles.title}>
-                {related.total === 1 ? '1 other open report' : `${related.total} other open reports`} against this player or from this lobby
-            </Typography>
-            {related.reports.map((other) => {
-                const open = () => onOpenReport(other.id);
-                return (
-                    <Box
-                        key={other.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Open the report by ${other.reporterUsername} against ${other.reportedPlayerUsername}`}
-                        sx={styles.row}
-                        onClick={open}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                open();
-                            }
-                        }}
-                    >
-                        <Typography sx={styles.text}>
-                            {getOffenseLabel(other.offense)}: {other.reporterUsername} reported {other.reportedPlayerUsername}
-                        </Typography>
-                        <Typography sx={styles.meta} title={formatDate(other.createdAt, dateFormat)}>
-                            {formatTimeAgoPhrase(other.createdAt)}
-                            {other.sameLobby ? ' · same lobby' : ''}
-                        </Typography>
-                    </Box>
-                );
-            })}
-            {hidden > 0 && <Typography sx={styles.meta}>and {hidden} more</Typography>}
+            <ButtonBase sx={styles.toggle} aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
+                <Typography sx={styles.title}>
+                    {related.total === 1 ? '1 other open report' : `${related.total} other open reports`} against this player or from this lobby
+                </Typography>
+                {expanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+            </ButtonBase>
+            {expanded && (
+                <Box sx={styles.list}>
+                    {related.reports.map((other) => {
+                        const open = () => onOpenReport(other.id);
+                        return (
+                            <Box
+                                key={other.id}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Open the report by ${other.reporterUsername} against ${other.reportedPlayerUsername}`}
+                                sx={styles.row}
+                                onClick={open}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        open();
+                                    }
+                                }}
+                            >
+                                <Typography sx={styles.text}>
+                                    {getOffenseLabel(other.offense)}: {other.reporterUsername} reported {other.reportedPlayerUsername}
+                                </Typography>
+                                <Typography sx={styles.meta} title={formatDate(other.createdAt, dateFormat)}>
+                                    {formatTimeAgoPhrase(other.createdAt)}
+                                    {other.sameLobby ? ' · same lobby' : ''}
+                                </Typography>
+                            </Box>
+                        );
+                    })}
+                    {hidden > 0 && <Typography sx={styles.meta}>and {hidden} more</Typography>}
+                </Box>
+            )}
         </Box>
     );
 };

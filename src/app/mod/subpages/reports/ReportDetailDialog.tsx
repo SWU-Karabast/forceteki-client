@@ -309,7 +309,7 @@ const ReportDetailDialog: React.FC<IReportDetailDialogProps> = ({ reportId, onCl
                 {detail && report && selectedContext && (
                     <>
                         {detail.relatedOpenReports && (
-                            <RelatedOpenReports related={detail.relatedOpenReports} onOpenReport={onOpenReport} />
+                            <RelatedOpenReports key={report.id} related={detail.relatedOpenReports} onOpenReport={onOpenReport} />
                         )}
 
                         <Box sx={styles.playerRow}>
@@ -374,6 +374,9 @@ const ReportDetailDialog: React.FC<IReportDetailDialogProps> = ({ reportId, onCl
                                     key={selectedContext.playerId}
                                     reportId={report.id}
                                     target={selectedContext}
+                                    otherOpenReportIds={(detail.relatedOpenReports?.reports ?? [])
+                                        .filter((other) => other.reportedPlayerId === selectedContext.playerId)
+                                        .map((other) => other.id)}
                                     onActionApplied={handleActionApplied}
                                     onTicketClosed={handleTicketClosedByAction}
                                     onError={handlePanelError}

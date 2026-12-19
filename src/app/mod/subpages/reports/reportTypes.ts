@@ -103,6 +103,9 @@ export interface IReportActionPanelProps {
     /** The selected player; anonymous players (no profile) cannot be targeted by mod actions */
     target: IPlayerReportPlayerContext;
 
+    /** Other open reports against the target, which the moderator can close along with this ticket */
+    otherOpenReportIds: string[];
+
     /** Called with the server message after an action was issued; `isWarning` when a follow-up step failed */
     onActionApplied: (message: string, isWarning?: boolean) => Promise<void> | void;
 
