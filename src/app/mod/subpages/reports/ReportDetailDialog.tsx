@@ -10,6 +10,7 @@ import { useDateFormat } from '@/app/_hooks/useDateFormat';
 import { formatDate, formatUsernameTransition, getActionLabel } from '@/app/_utils/ModerationUtils';
 import { formatTimeAgoPhrase, getGameFormatLabel, getMatchTypeLabel, getOffenseLabel } from '@/app/_utils/playerReportUtils';
 import ReportActionPanel from './ReportActionPanel';
+import RelatedOpenReports from './RelatedOpenReports';
 import ReportClosePanel from './ReportClosePanel';
 import ReportLogView from './ReportLogView';
 import ReportPlayerHistory from './ReportPlayerHistory';
@@ -19,7 +20,7 @@ import { IReportDetailDialogProps } from './reportTypes';
 /**
  * A single report ticket: both players, the reason, chat and game log, mod actions and closing.
  */
-const ReportDetailDialog: React.FC<IReportDetailDialogProps> = ({ reportId, onClose, onReportChanged, onOpenPlayerProfile }) => {
+const ReportDetailDialog: React.FC<IReportDetailDialogProps> = ({ reportId, onClose, onReportChanged, onOpenPlayerProfile, onOpenReport }) => {
     const dateFormat = useDateFormat();
     const [detail, setDetail] = useState<IPlayerReportDetailResponse | null>(null);
     const [loading, setLoading] = useState(false);
@@ -307,6 +308,10 @@ const ReportDetailDialog: React.FC<IReportDetailDialogProps> = ({ reportId, onCl
 
                 {detail && report && selectedContext && (
                     <>
+                        {detail.relatedOpenReports && (
+                            <RelatedOpenReports related={detail.relatedOpenReports} onOpenReport={onOpenReport} />
+                        )}
+
                         <Box sx={styles.playerRow}>
                             <ReportPlayerPanel
                                 roleLabel="Reporter"
