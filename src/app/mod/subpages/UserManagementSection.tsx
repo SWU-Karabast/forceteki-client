@@ -38,6 +38,7 @@ const UserManagementSection: React.FC<IUserManagementSectionProps> = ({ openRepo
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [reports, setReports] = useState<IPlayerReport[]>([]);
     const [total, setTotal] = useState(0);
+    const [openReportCountByReportedPlayer, setOpenReportCountByReportedPlayer] = useState<Record<string, number>>({});
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     // Starts as loading so the first paint shows the spinner, not an empty queue
     const [loading, setLoading] = useState(true);
@@ -71,6 +72,7 @@ const UserManagementSection: React.FC<IUserManagementSectionProps> = ({ openRepo
                 return;
             }
             setReports((current) => (cursor ? [...current, ...result.reports] : result.reports));
+            setOpenReportCountByReportedPlayer((current) => ({ ...(cursor ? current : {}), ...result.openReportCountByReportedPlayer }));
             setTotal(result.total);
             setNextCursor(result.nextCursor);
         } catch (loadError) {
@@ -177,6 +179,7 @@ const UserManagementSection: React.FC<IUserManagementSectionProps> = ({ openRepo
                     <ReportList
                         reports={reports}
                         total={total}
+                        openReportCountByReportedPlayer={openReportCountByReportedPlayer}
                         loading={loading}
                         error={error}
                         hasMore={!!nextCursor}
@@ -195,6 +198,7 @@ const UserManagementSection: React.FC<IUserManagementSectionProps> = ({ openRepo
                 onClose={() => setSelectedReportId(null)}
                 onReportChanged={handleReportChanged}
                 onOpenPlayerProfile={handleOpenPlayerProfile}
+                onOpenReport={setSelectedReportId}
             />
         </Box>
     );
