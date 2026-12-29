@@ -2,6 +2,7 @@ import type { SxProps, Theme } from '@mui/material';
 import { DeckSource, IDeckData } from '../../deckTypes';
 import { CardcoreDeckProvider } from '../CardcoreDeckProvider';
 import { DeckProviderBase } from './DeckProviderBase';
+import { HolocronCardHubDeckProvider } from '../HolocronCardHubDeckProvider';
 import { HoloscanDeckProvider } from '../HoloscanDeckProvider';
 import { KyberdecksDeckProvider } from '../KyberdecksDeckProvider';
 import { MeleeDeckProvider } from '../MeleeDeckProvider';
@@ -59,6 +60,7 @@ const providers: readonly DeckProviderBase[] = [
     new SwurecDeckProvider(),
     new TcgbeaverDeckProvider(),
     new SwuholocronDeckProvider(),
+    new HolocronCardHubDeckProvider(),
 ];
 
 /**
