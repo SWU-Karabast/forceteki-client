@@ -20,7 +20,7 @@ export type GameAnnouncement =
  *
  * Only one announcement is shown at a time — overwrite this value when rolling out the next one.
  */
-export const CurrentGameAnnouncement: GameAnnouncement | undefined = undefined;
+export const CurrentGameAnnouncement: GameAnnouncement | undefined = { kind: 'newFormat', format: SwuGameFormat.FauxSuns };
 
 interface IGameAnnouncementBannerProps {
     announcement: GameAnnouncement;

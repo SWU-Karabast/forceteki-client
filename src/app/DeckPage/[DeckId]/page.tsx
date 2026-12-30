@@ -434,10 +434,6 @@ const DeckDetails: React.FC = () => {
                 gridArea: '1 / 4 / 2 / 11',
                 marginTop: '30%',
             },
-            // a hovered leader comes to the front, so the one behind can be seen in full
-            '& > :hover': {
-                zIndex: 1,
-            },
         },
         leaderOfTwoStyle: {
             position: 'relative',

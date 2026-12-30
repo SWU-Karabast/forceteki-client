@@ -1,7 +1,6 @@
 import React from 'react';
 import { Box, SxProps, Theme } from '@mui/material';
 import FauxSunsIcon from '/public/faux_suns.svg';
-import { FormatTagLabels, SwuGameFormat } from '@/app/_constants/constants';
 import { extendSx } from '@/app/_utils/utils';
 
 interface ITwinSunsDeckTagProps {
@@ -9,14 +8,14 @@ interface ITwinSunsDeckTagProps {
 }
 
 /**
- * Marks a deck that has two leaders, so it can only be played in 1v1 Twin Suns.
- * Drawn like the format tag a 1v1 Twin Suns lobby shows on the home page.
+ * Marks a deck that has two leaders. It says "Twin Suns" rather than "1v1 Twin Suns", as it describes the deck and not
+ * the lobby format it is played in. Drawn like the format tag a 1v1 Twin Suns lobby shows on the home page.
  */
 const TwinSunsDeckTag: React.FC<ITwinSunsDeckTagProps> = ({ sx }) => {
     return (
         <Box sx={extendSx(styles.tag, sx)}>
             <FauxSunsIcon style={styles.icon} />
-            {FormatTagLabels[SwuGameFormat.FauxSuns]}
+            Twin Suns
         </Box>
     );
 };

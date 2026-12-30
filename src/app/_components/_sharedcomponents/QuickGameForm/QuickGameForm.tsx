@@ -13,7 +13,7 @@ import {
     Typography
 } from '@mui/material';
 import StyledTextField from '../_styledcomponents/StyledTextField';
-import SavedDeckOption from '@/app/_components/_sharedcomponents/SavedDeckOption/SavedDeckOption';
+import SelectedDeckLabel from '@/app/_components/_sharedcomponents/SelectedDeckLabel/SelectedDeckLabel';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
@@ -486,6 +486,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             }
             disabled={userLoading || isLoadingSavedDecks}
             placeholder="Favorite Decks"
+            SelectProps={{ renderValue: (deckID: string) => <SelectedDeckLabel decks={savedDecks} deckID={deckID} /> }}
         >
             {savedDecks.length === 0 ? (
                 <MenuItem value="" disabled>
@@ -494,7 +495,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             ) : (
                 savedDecks.map((deck) => (
                     <MenuItem key={deck.deckID} value={deck.deckID}>
-                        <SavedDeckOption deck={deck} />
+                        {deck.favourite ? '★ ' : ''}{deck.name}
                     </MenuItem>
                 ))
             )}
@@ -684,6 +685,9 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
                     </Typography>
                 </FormControl>
 
+                {/* Beta Announcement */}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
+
                 <FormatSelectionForm
                     format={queueConfig.format}
                     cardPool={queueConfig.cardPool}
@@ -695,9 +699,6 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
                     isBo3Allowed={isBo3Allowed}
                     styles={styles}
                 />
-
-                {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
 
                 {/* Submit Button */}
                 <TestDeckButton

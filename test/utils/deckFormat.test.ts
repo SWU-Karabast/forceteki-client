@@ -50,7 +50,7 @@ describe('the error for a deck of the wrong format', () => {
             [DeckValidationFailureReason.MinDecklistSizeNotMet]: { minDecklistSize: 80, actualDecklistSize: 50 },
         };
         expect(getReadableDeckErrors(failures, SwuGameFormat.FauxSuns)).toEqual([
-            'This deck has one leader, but 1v1 Twin Suns needs a Twin Suns deck with two leaders. Choose a Twin Suns deck, or use this deck in a lobby of another format.',
+            'We couldn\'t find two leaders in this deck. 1v1 Twin Suns needs a deck with two leaders. If your deck has two, its deckbuilder may be exporting them in a format we don\'t support yet.',
         ]);
     });
 });

@@ -13,7 +13,7 @@ import {
     Tooltip,
 } from '@mui/material';
 import StyledTextField from '../_styledcomponents/StyledTextField';
-import SavedDeckOption from '@/app/_components/_sharedcomponents/SavedDeckOption/SavedDeckOption';
+import SelectedDeckLabel from '@/app/_components/_sharedcomponents/SelectedDeckLabel/SelectedDeckLabel';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
@@ -470,6 +470,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 }
                 disabled={userLoading || isLoadingSavedDecks}
                 placeholder="Favorite Decks"
+                SelectProps={{ renderValue: (deckID: string) => <SelectedDeckLabel decks={savedDecks} deckID={deckID} /> }}
             >
                 {savedDecks.length === 0 ? (
                     <MenuItem value="" disabled>
@@ -478,7 +479,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 ) : (
                     savedDecks.map((deck) => (
                         <MenuItem key={deck.deckID} value={deck.deckID}>
-                            <SavedDeckOption deck={deck} />
+                            {deck.favourite ? '★ ' : ''}{deck.name}
                         </MenuItem>
                     ))
                 )}
@@ -661,6 +662,9 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 <Divider sx={{ mb: '5px' }}/>
                 {/* Additional Fields for Non-Creategame Path */}
 
+                {/* Beta Announcement */}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
+
                 {/* Format Selection */}
                 <FormatSelectionForm
                     format={lobbyConfig.format}
@@ -686,9 +690,6 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                         ]}
                     />
                 </FormControl>
-
-                {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
 
                 {!privateGame && (
                     <>

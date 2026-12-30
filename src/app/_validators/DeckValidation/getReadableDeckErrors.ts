@@ -42,13 +42,15 @@ export function getReadableDeckErrors(
     const cardPoolString = cardPool ? `"${CardPoolLabels[cardPool]}" card pool` : 'the selected card pool';
     const twinSunsString = FormatLabels[SwuGameFormat.FauxSuns];
 
-    // A deck with the wrong number of leaders was built for another format. Say which, and leave out the errors that
-    // follow from it, such as the deck size and the number of copies.
+    // A deck with the wrong number of leaders was most likely built for another format. Say so, and leave out the errors
+    // that follow from it, such as the deck size and the number of copies.
     if (failures[DeckValidationFailureReason.TooManyLeaders]) {
         return [`This deck has two leaders, so it is a Twin Suns deck. Use it in a ${twinSunsString} lobby, or choose a deck with one leader for ${formatString}.`];
     }
+
+    // The deck may still have two leaders: the server only finds the second where SWUDB puts it (`secondleader`).
     if (failures[DeckValidationFailureReason.MissingSecondLeader]) {
-        return [`This deck has one leader, but ${formatString} needs a Twin Suns deck with two leaders. Choose a Twin Suns deck, or use this deck in a lobby of another format.`];
+        return [`We couldn't find two leaders in this deck. ${formatString} needs a deck with two leaders. If your deck has two, its deckbuilder may be exporting them in a format we don't support yet.`];
     }
 
     // Simple booleans (e.g., InvalidDeckData, DuplicateLeaders)

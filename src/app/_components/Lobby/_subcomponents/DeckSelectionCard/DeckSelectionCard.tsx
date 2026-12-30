@@ -20,7 +20,7 @@ import { useGame } from '@/app/_contexts/Game.context';
 import { ILobbyUserProps, IDeckSelectionCardProps } from '@/app/_components/Lobby/LobbyTypes';
 import LobbyReadyButtons from '@/app/_components/Lobby/_subcomponents/LobbyReadyButtons/LobbyReadyButtons';
 import StyledTextField from '@/app/_components/_sharedcomponents/_styledcomponents/StyledTextField';
-import SavedDeckOption from '@/app/_components/_sharedcomponents/SavedDeckOption/SavedDeckOption';
+import SelectedDeckLabel from '@/app/_components/_sharedcomponents/SelectedDeckLabel/SelectedDeckLabel';
 import TestDeckButton from '@/app/_components/_sharedcomponents/TestDeckButton/TestDeckButton';
 import SegmentedControl from '@/app/_components/_sharedcomponents/SegmentedControl/SegmentedControl';
 import { fetchDeckData, determineDeckSource, DeckSource, DeckFetchError } from '@/app/_utils/fetchDeckData';
@@ -542,6 +542,7 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
                 setFavoriteDeck(e.target.value as string)
             }
             placeholder="Favorite Decks"
+            SelectProps={{ renderValue: (deckID: string) => <SelectedDeckLabel decks={savedDecks} deckID={deckID} /> }}
         >
             {savedDecks.length === 0 ? (
                 <MenuItem value="" disabled>
@@ -550,7 +551,7 @@ const DeckSelectionCard: React.FC<IDeckSelectionCardProps> = ({
             ) : (
                 savedDecks.map((deck) => (
                     <MenuItem key={deck.deckID} value={deck.deckID}>
-                        <SavedDeckOption deck={deck} />
+                        {deck.favourite ? '★ ' : ''}{deck.name}
                     </MenuItem>
                 ))
             )}

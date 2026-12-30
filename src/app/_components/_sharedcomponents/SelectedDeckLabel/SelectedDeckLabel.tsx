@@ -2,8 +2,9 @@ import React from 'react';
 import { Box } from '@mui/material';
 import { StoredDeck } from '@/app/_components/_sharedcomponents/Cards/CardTypes';
 
-interface ISavedDeckOptionProps {
-    deck: Pick<StoredDeck, 'name' | 'favourite' | 'secondLeader'>;
+interface ISelectedDeckLabelProps {
+    decks: StoredDeck[];
+    deckID: string;
 }
 
 /** A leader card's outline: a landscape card with rounded corners, at (x, y) in the icon's 24 x 16 box. */
@@ -12,14 +13,19 @@ const LeaderOutline = ({ x, y }: { x: number; y: number }) => (
 );
 
 /**
- * A saved deck as a deck picker lists it: a small grey icon for its leaders, one card or two, then its name. The icon
- * shows why the list changes with the format, since a 1v1 Twin Suns deck has two leaders and the others have one.
+ * The selected deck as a closed deck picker shows it: a small grey icon for its leaders, one card or two, then its name.
+ * The open list goes without the icon, as it only offers decks that fit the format, so every deck would have the same one.
  */
-const SavedDeckOption: React.FC<ISavedDeckOptionProps> = ({ deck }) => {
+const SelectedDeckLabel: React.FC<ISelectedDeckLabelProps> = ({ decks, deckID }) => {
+    const deck = decks.find((savedDeck) => savedDeck.deckID === deckID);
+    if (!deck) {
+        return null;
+    }
+
     const hasTwoLeaders = !!deck.secondLeader;
 
     return (
-        <Box component="span" sx={styles.option}>
+        <Box component="span" sx={styles.label}>
             <Box component="svg" viewBox="0 0 24 16" sx={styles.icon} role="img" aria-label={hasTwoLeaders ? 'Two leaders' : 'One leader'}>
                 {hasTwoLeaders ? (
                     <>
@@ -40,11 +46,12 @@ const SavedDeckOption: React.FC<ISavedDeckOptionProps> = ({ deck }) => {
 // ----------------Styles----------------//
 
 const styles = {
-    option: {
+    label: {
         display: 'inline-flex',
         alignItems: 'center',
         gap: '0.5em',
         minWidth: 0,
+        maxWidth: '100%', // so a long name ends in "…" instead of running under the closed picker's arrow
     },
     icon: {
         flexShrink: 0,
@@ -58,4 +65,4 @@ const styles = {
     },
 };
 
-export default SavedDeckOption;
+export default SelectedDeckLabel;
