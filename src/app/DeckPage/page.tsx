@@ -341,10 +341,6 @@ const DeckPage: React.FC = () => {
             position: 'absolute',
             left: '-15px',
             top: '26px',
-            // a hovered leader comes to the front, so the one behind can be seen in full
-            '&:hover': {
-                zIndex: 1,
-            },
         },
         // Two leaders: both shrink and fan out down-right, as a 1v1 Twin Suns lobby shows its host's leaders,
         // staying inside the single leader's footprint so every deck tile keeps its size. The first starts where a

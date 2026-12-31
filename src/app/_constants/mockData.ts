@@ -101,7 +101,7 @@ export const articles: IArticle[] = [
 
         <p style="margin-bottom:0;"><strong>Note:</strong> 4 player Twin Suns is not yet supported.</p><p></p>
 	  `,
-        date: '12/31/26',
+        date: '1/1/27',
     },
     {
         title: 'Icons Joins Premier',
