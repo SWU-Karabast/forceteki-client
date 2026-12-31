@@ -70,4 +70,5 @@ export interface IAnnouncement {
     title: string;
     content: string;
     image: string;
+    imageAlt: string;
 }

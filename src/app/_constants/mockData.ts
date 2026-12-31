@@ -102,6 +102,8 @@ export const articles: IArticle[] = [
         <p style="margin-bottom:0;"><strong>Note:</strong> 4 player Twin Suns is not yet supported.</p><p></p>
 	  `,
         date: '1/1/27',
+        image: '/1v1-twin-suns.webp',
+        imageAlt: '1v1 Twin Suns key art: Captain Rex and Ahsoka Tano facing Savage Opress and Darth Maul',
     },
     {
         title: 'Icons Joins Premier',
@@ -156,5 +158,6 @@ export const announcement: IAnnouncement = {
 
     <p style="margin-bottom:0;"><strong>Note:</strong> 4 player Twin Suns is not yet supported.</p>`,
     endDate: '2027-01-31', // The date should be year-month-day
-    image: ''
+    image: '/1v1-twin-suns.webp',
+    imageAlt: '1v1 Twin Suns key art: Captain Rex and Ahsoka Tano facing Savage Opress and Darth Maul',
 }
