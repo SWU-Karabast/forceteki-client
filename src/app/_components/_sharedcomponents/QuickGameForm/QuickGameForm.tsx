@@ -686,7 +686,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
                 </FormControl>
 
                 {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} form="quickMatch" />}
 
                 <FormatSelectionForm
                     format={queueConfig.format}

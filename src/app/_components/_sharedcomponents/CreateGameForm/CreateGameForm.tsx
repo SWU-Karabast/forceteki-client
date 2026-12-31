@@ -663,7 +663,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 {/* Additional Fields for Non-Creategame Path */}
 
                 {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} form="createLobby" />}
 
                 {/* Format Selection */}
                 <FormatSelectionForm

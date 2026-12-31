@@ -114,7 +114,7 @@ export const LobbyFormatConfigs: IFormatModeConfig[] = [
     { format: SwuGameFormat.Eternal, cardPools: [CardPool.Current], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Open, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
     { format: SwuGameFormat.Limited, cardPools: [CardPool.Current, CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
-    { format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne, GamesToWinMode.BestOfThree] },
+    { format: SwuGameFormat.FauxSuns, cardPools: [CardPool.Unlimited], gamesToWinModes: [GamesToWinMode.BestOfOne] },
 ];
 
 /** Lobby formats only some users may create, with the feature flag that lets them. The server refuses them to everyone else. */
@@ -144,6 +144,10 @@ export const getFormatsFromConfig = (configs: IFormatModeConfig[]): SwuGameForma
 // Helper to look up config for a specific format
 export const getFormatConfig = (configs: IFormatModeConfig[], format: SwuGameFormat): IFormatModeConfig | undefined =>
     configs.find((c) => c.format === format);
+
+/** Whether a lobby of this format may play a best-of-three set. The server refuses to convert a game of any other to one. */
+export const isBestOfThreeFormat = (format: SwuGameFormat): boolean =>
+    getFormatConfig(LobbyFormatConfigs, format)?.gamesToWinModes.includes(GamesToWinMode.BestOfThree) ?? false;
 
 export const GamesToWinModeLabels: Record<GamesToWinMode, string> = {
     [GamesToWinMode.BestOfOne]: 'Best-of-One',
