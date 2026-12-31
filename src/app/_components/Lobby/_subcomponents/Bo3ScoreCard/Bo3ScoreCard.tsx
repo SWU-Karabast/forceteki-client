@@ -5,6 +5,7 @@ import { IBo3ScoreCardProps, ILobbyUserProps } from '@/app/_components/Lobby/Lob
 import LobbyReadyButtons from '@/app/_components/Lobby/_subcomponents/LobbyReadyButtons/LobbyReadyButtons';
 import { GamesToWinMode, IBo3SetEndResult } from '@/app/_constants/constants';
 import { scoreTableStyles, sortPlayersConnectedFirst } from '@/app/_components/_sharedcomponents/Bo3/Bo3ScoreTable.styles';
+import { hasSideboardingError, sideboardingErrorText } from '@/app/_validators/DeckValidation/sideboardingErrors';
 
 const Bo3ScoreCard: React.FC<IBo3ScoreCardProps> = ({
     readyStatus,
@@ -38,6 +39,9 @@ const Bo3ScoreCard: React.FC<IBo3ScoreCardProps> = ({
 
     // Get current deck name for display
     const currentDeckName = connectedUser?.deck?.name || null;
+
+    // The server refuses the ready status of a player whose deck cannot start a game
+    const deckBlocksReady = hasSideboardingError(connectedUser?.deckErrors);
 
     // ------------------------STYLES------------------------//
     const styles = {
@@ -88,6 +92,10 @@ const Bo3ScoreCard: React.FC<IBo3ScoreCardProps> = ({
         deckContainer: {
             mb: 2,
         },
+        deckErrorText: {
+            textAlign: 'center',
+            mt: 1,
+        },
     };
 
     return (
@@ -112,8 +120,14 @@ const Bo3ScoreCard: React.FC<IBo3ScoreCardProps> = ({
                     <LobbyReadyButtons
                         readyStatus={readyStatus}
                         isOwner={owner}
+                        blockError={deckBlocksReady}
                         hasDeck={!!(connectedUser && connectedUser.deck)}
                     />
+                    {deckBlocksReady && (
+                        <Typography variant="body1" color="error" sx={styles.deckErrorText}>
+                            {sideboardingErrorText}
+                        </Typography>
+                    )}
 
                     <Divider sx={styles.divider} />
 
