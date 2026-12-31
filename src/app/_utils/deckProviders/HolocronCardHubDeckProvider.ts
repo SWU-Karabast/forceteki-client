@@ -1,4 +1,4 @@
-import { DeckSource, IDeckCard, IDeckData } from '../deckTypes';
+import { DeckSource } from '../deckTypes';
 import { DeckProviderBase } from './core/DeckProviderBase';
 
 export class HolocronCardHubDeckProvider extends DeckProviderBase {
@@ -13,11 +13,5 @@ export class HolocronCardHubDeckProvider extends DeckProviderBase {
 
     protected override buildApiUrl(deckId: string): string {
         return `https://holocroncardhub.com/decklist/${deckId}/deck.json`;
-    }
-
-    // Twin Suns decks carry the second leader as `secondLeader` (SWUDB's spelling); Karabast expects `secondleader`.
-    public override async fetchAsync(deckLink: string): Promise<IDeckData> {
-        const { secondLeader, ...deck } = await super.fetchAsync(deckLink) as IDeckData & { secondLeader?: IDeckCard };
-        return secondLeader ? { ...deck, secondleader: secondLeader } : deck;
     }
 }
