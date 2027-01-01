@@ -13,11 +13,13 @@ import {
     Typography
 } from '@mui/material';
 import StyledTextField from '../_styledcomponents/StyledTextField';
+import SelectedDeckLabel from '@/app/_components/_sharedcomponents/SelectedDeckLabel/SelectedDeckLabel';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
 import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { fetchDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
+import { noSavedDecksMessage, savedDecksForFormat } from '@/app/_utils/deckFormatUtils';
 import {
     IDeckValidationFailures
 } from '@/app/_validators/DeckValidation/DeckValidationTypes';
@@ -76,7 +78,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
     deckPreferencesHandlers,
     deckLink,
     setDeckLink,
-    savedDecks,
+    savedDecks: allSavedDecks,
     isLoadingSavedDecks,
     handleDeckManagement,
     handleFormSubmissionWithUndoCheck,
@@ -98,7 +100,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
     const { user, isLoading: userLoading } = useUser();
     const { showGamesDisabled } = useServerSettingsActions();
     
-    const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
+    const { showSavedDecks, favoriteDeck: chosenDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
 
     const formatConfigs = QueueFormatConfigs;
@@ -117,6 +119,13 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             gamesToWinMode: valueOrDefault(deckPreferences.matchConfig.gamesToWinMode, gamesToWinModes, gamesToWinModes[0]),
         }
     }, [deckPreferences.matchConfig.format, deckPreferences.matchConfig.cardPool, deckPreferences.matchConfig.gamesToWinMode, formats, formatConfigs]);
+
+    // only the saved decks that can be played in the chosen format are offered (a 1v1 Twin Suns deck has two leaders)
+    const { decks: savedDecks, selectedDeckId } = useMemo(
+        () => savedDecksForFormat(allSavedDecks, chosenDeck, queueConfig.format),
+        [allSavedDecks, chosenDeck, queueConfig.format]
+    );
+    const favoriteDeck = useSwuStatsDecks && isSwuStatsLinked ? chosenDeck : selectedDeckId;
 
     // Common State
     const [queueState, setQueueState] = useState<boolean>(false)
@@ -139,7 +148,7 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
     const showSavedDeckHint = isSavedDeckEmpty && !isSavedDeckSelectionLoading &&
         !isSwuStatsDeckSelectionLoading && !(hasNoSavedDecksAvailable && isSwuStatsDeckSource);
     const savedDeckHintText = hasNoSavedDecksAvailable
-        ? 'No saved decks found. Use New Deck to add one.'
+        ? `${noSavedDecksMessage(queueConfig.format)}. Use New Deck to add one.`
         : 'Select a deck to continue.';
 
     // Timer ref for clearing the inline text after 5s
@@ -477,10 +486,11 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
             }
             disabled={userLoading || isLoadingSavedDecks}
             placeholder="Favorite Decks"
+            SelectProps={{ renderValue: (deckID: string) => <SelectedDeckLabel decks={savedDecks} deckID={deckID} /> }}
         >
             {savedDecks.length === 0 ? (
                 <MenuItem value="" disabled>
-                    No saved decks found
+                    {noSavedDecksMessage(queueConfig.format)}
                 </MenuItem>
             ) : (
                 savedDecks.map((deck) => (
@@ -675,6 +685,9 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
                     </Typography>
                 </FormControl>
 
+                {/* Beta Announcement */}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} form="quickMatch" />}
+
                 <FormatSelectionForm
                     format={queueConfig.format}
                     cardPool={queueConfig.cardPool}
@@ -686,9 +699,6 @@ const QuickGameForm: React.FC<IQuickGameFormProps> = ({
                     isBo3Allowed={isBo3Allowed}
                     styles={styles}
                 />
-
-                {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
 
                 {/* Submit Button */}
                 <TestDeckButton

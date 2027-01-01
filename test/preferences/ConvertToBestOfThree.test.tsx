@@ -2,7 +2,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EndGameOptions from '@/app/_components/_sharedcomponents/Preferences/_subComponents/EndGameOptions';
-import { MatchmakingType } from '@/app/_constants/constants';
+import { MatchmakingType, SwuGameFormat } from '@/app/_constants/constants';
 import { loadRenderCapture, renderGameState } from '../helpers/gameState';
 
 vi.mock('next/navigation', () => ({
@@ -27,6 +27,7 @@ const renderEndOfBestOfOne = (gameType: MatchmakingType, { player1LoggedIn, play
     const [player1Id, player2Id] = Object.keys(board.players);
     const lobbyState = {
         gameType,
+        gameFormat: SwuGameFormat.Premier,
         users: [
             { id: player1Id, authenticated: player1LoggedIn },
             { id: player2Id, authenticated: player2LoggedIn },

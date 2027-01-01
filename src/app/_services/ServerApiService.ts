@@ -5,7 +5,7 @@ import {
     IPlayerReportDetailResponse, IPlayerReportListQuery, IPlayerReportListResponse, IPlayerReportUpdateResponse,
     PlayerReportStatusUpdate
 } from '../_components/_sharedcomponents/Preferences/Preferences.types';
-import { FeatureFlag, ServerRole } from '../_constants/constants';
+import { ServerRole } from '../_constants/constants';
 
 
 /** An error answer from the game node: its message, and the HTTP status it came with. */
@@ -321,7 +321,7 @@ export class ServerApiService {
     }
 
     /** Changes who a flag is on for; answers with the flag as it now stands. */
-    public static async updateFeatureFlagAsync(flag: FeatureFlag, updates: FeatureFlagUpdate): Promise<IFeatureFlagState> {
+    public static async updateFeatureFlagAsync(flag: string, updates: FeatureFlagUpdate): Promise<IFeatureFlagState> {
         const response = await this.fetchWithErrorHandling<{ success: boolean; flag: IFeatureFlagState }>(
             `${this.baseUrl}/api/mod/feature-flags/${encodeURIComponent(flag)}`,
             {

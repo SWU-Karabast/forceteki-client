@@ -353,6 +353,7 @@ export const saveDeckToServer = async (deckData: IDeckData | DeckJSON, deckLink:
                 userId: user?.id,
                 deck: {
                     leader: { id: deckData.leader.id },
+                    ...(deckData.secondleader ? { secondLeader: { id: deckData.secondleader.id } } : {}),
                     base: { id: deckData.base.id },
                     name: deckData.metadata?.name || 'Untitled Deck',
                     favourite: false,
@@ -507,6 +508,7 @@ export const convertToDisplayDecks = (storedDecks: StoredDeck[]): DisplayDeck[] 
     return storedDecks.map(deck => ({
         deckID: deck.deckID || '', // Ensure deckID exists
         leader: { id: deck.leader.id, types: ['leader'] },
+        ...(deck.secondLeader ? { secondLeader: { id: deck.secondLeader.id, types: ['leader'] } } : {}),
         base: { id: deck.base.id, types: ['base'] },
         metadata: { name: deck.name },
         favourite: deck.favourite,
@@ -529,6 +531,7 @@ export const saveDeckToLocalStorage = (deckData:IDeckData | DeckJSON | undefined
         const deckSource = determineDeckSource(deckLink);
         const simplifiedDeckData = {
             leader: { id: deckData.leader.id },
+            ...(deckData.secondleader ? { secondLeader: { id: deckData.secondleader.id } } : {}),
             base: { id: deckData.base.id },
             name: deckData.metadata?.name || 'Untitled Deck',
             favourite: false,
@@ -563,6 +566,7 @@ export const convertStoredToDeckDetailedData = (storedDeck: StoredDeck): IDeckDe
         userId: '',
         deck:{
             leader: storedDeck.leader,
+            secondLeader: storedDeck.secondLeader,
             base: storedDeck.base,
             name: storedDeck.name,
             favourite: storedDeck.favourite,

@@ -106,9 +106,6 @@ const Players: React.FC<IPlayersProps> = ({ isLobbyView }) => {
             gridArea: '1 / 4 / 2 / 11',
             marginTop: '30%',
         },
-        '& > :hover': {
-            zIndex: 1,
-        },
     };
     const rowStyle = {
         flexGrow: 1,

@@ -183,6 +183,9 @@ const DeckComponent: React.FC<DeckComponentProps> = ({
         0
     ) ?? 0;
 
+    // a deck with two leaders is a 1v1 Twin Suns deck, which needs 80 cards
+    const minimumDeckSize = mainDeck?.secondleader ? 80 : 50;
+
     const sideboardCount = mainDeck?.sideboard?.reduce(
         (sum: number, item: { count: number }) => sum + (item.count || 0),
         0
@@ -194,7 +197,7 @@ const DeckComponent: React.FC<DeckComponentProps> = ({
                 <Box sx={styles.headerBoxStyle}>
                     <Typography sx={styles.titleTextStyle}>Your Deck</Typography>
                     <Typography sx={styles.deckSizeTextStyle}>
-                        {deckCount}/50
+                        {deckCount}/{minimumDeckSize}
                     </Typography>
                 </Box>
                 <Box

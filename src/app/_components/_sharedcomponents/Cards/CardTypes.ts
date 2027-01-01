@@ -229,6 +229,7 @@ export interface IDeckDetailedData {
     userId: string;
     deck: {
         leader: { id: string };
+        secondLeader?: { id: string };
         base: { id: string };
         name: string;
         favourite: boolean;
@@ -242,6 +243,9 @@ export interface IDeckDetailedData {
 // Define interfaces for deck data
 export interface StoredDeck {
     leader: { id: string };
+
+    /** Only a Twin Suns deck has one. Decks saved before the second leader was kept lack it. */
+    secondLeader?: { id: string };
     base: { id: string };
     name: string;
     favourite: boolean;
@@ -255,6 +259,7 @@ export interface StoredDeck {
 export interface DisplayDeck {
     deckID: string;
     leader: { id: string, types:string[] };
+    secondLeader?: { id: string, types:string[] };
     base: { id: string, types:string[] };
     metadata: { name: string };
     favourite: boolean;

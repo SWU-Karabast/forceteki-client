@@ -13,11 +13,13 @@ import {
     Tooltip,
 } from '@mui/material';
 import StyledTextField from '../_styledcomponents/StyledTextField';
+import SelectedDeckLabel from '@/app/_components/_sharedcomponents/SelectedDeckLabel/SelectedDeckLabel';
 import TestDeckButton from '../TestDeckButton/TestDeckButton';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/app/_contexts/User.context';
 import { useServerSettingsActions } from '@/app/_contexts/ServerSettings.context';
 import { fetchDeckData, DeckFetchError } from '@/app/_utils/fetchDeckData';
+import { noSavedDecksMessage, savedDecksForFormat } from '@/app/_utils/deckFormatUtils';
 import {
     IDeckValidationFailures
 } from '@/app/_validators/DeckValidation/DeckValidationTypes';
@@ -75,7 +77,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
     deckPreferencesHandlers,
     deckLink,
     setDeckLink,
-    savedDecks,
+    savedDecks: allSavedDecks,
     isLoadingSavedDecks = false,
     handleDeckManagement,
     handleFormSubmissionWithUndoCheck,
@@ -97,7 +99,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
     const { user, isLoading: userLoading } = useUser();
     const { showGamesDisabled } = useServerSettingsActions();
     
-    const { showSavedDecks, favoriteDeck, saveDeck } = deckPreferences;
+    const { showSavedDecks, favoriteDeck: chosenDeck, saveDeck } = deckPreferences;
     const { setShowSavedDecks, setFavoriteDeck, setFormat, setCardPool, setGamesToWinMode, setSaveDeck } = deckPreferencesHandlers;
 
     const formatConfigs = useMemo(() => getLobbyFormatConfigs(user?.featureFlags), [user?.featureFlags]);
@@ -116,6 +118,13 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
             gamesToWinMode: valueOrDefault(deckPreferences.matchConfig.gamesToWinMode, gamesToWinModes, gamesToWinModes[0]),
         }
     }, [deckPreferences.matchConfig.format, deckPreferences.matchConfig.cardPool, deckPreferences.matchConfig.gamesToWinMode, formats, formatConfigs]);
+
+    // only the saved decks that can be played in the chosen format are offered (a 1v1 Twin Suns deck has two leaders)
+    const { decks: savedDecks, selectedDeckId } = useMemo(
+        () => savedDecksForFormat(allSavedDecks, chosenDeck, lobbyConfig.format),
+        [allSavedDecks, chosenDeck, lobbyConfig.format]
+    );
+    const favoriteDeck = useSwuStatsDecks && isSwuStatsLinked ? chosenDeck : selectedDeckId;
 
     // Common State
     const [privateGame, setPrivateGame] = useState<boolean>(false);
@@ -136,7 +145,7 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
     const showSavedDeckHint = isSavedDeckEmpty && !isSavedDeckSelectionLoading &&
         !isSwuStatsDeckSelectionLoading && !(hasNoSavedDecksAvailable && isSwuStatsDeckSource);
     const savedDeckHintText = hasNoSavedDecksAvailable
-        ? 'No saved decks found. Use New Deck to add one.'
+        ? `${noSavedDecksMessage(lobbyConfig.format)}. Use New Deck to add one.`
         : 'Select a deck to continue.';
 
     useEffect(() => {
@@ -461,10 +470,11 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 }
                 disabled={userLoading || isLoadingSavedDecks}
                 placeholder="Favorite Decks"
+                SelectProps={{ renderValue: (deckID: string) => <SelectedDeckLabel decks={savedDecks} deckID={deckID} /> }}
             >
                 {savedDecks.length === 0 ? (
                     <MenuItem value="" disabled>
-                        No saved decks found
+                        {noSavedDecksMessage(lobbyConfig.format)}
                     </MenuItem>
                 ) : (
                     savedDecks.map((deck) => (
@@ -652,6 +662,9 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                 <Divider sx={{ mb: '5px' }}/>
                 {/* Additional Fields for Non-Creategame Path */}
 
+                {/* Beta Announcement */}
+                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} form="createLobby" />}
+
                 {/* Format Selection */}
                 <FormatSelectionForm
                     format={lobbyConfig.format}
@@ -677,9 +690,6 @@ const CreateGameForm: React.FC<ICreateGameFormProps> = ({
                         ]}
                     />
                 </FormControl>
-
-                {/* Beta Announcement */}
-                {CurrentGameAnnouncement && <GameAnnouncementBanner announcement={CurrentGameAnnouncement} />}
 
                 {!privateGame && (
                     <>

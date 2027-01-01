@@ -10,7 +10,7 @@ import { useGame } from '@/app/_contexts/Game.context';
 import { useUser } from '@/app/_contexts/User.context';
 import { useEffect, useState } from 'react';
 import { StatsSource } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
-import { Bo3SetEndedReason, GamesToWinMode, IBo3SetEndResult, MatchmakingType, RematchMode } from '@/app/_constants/constants';
+import { Bo3SetEndedReason, GamesToWinMode, IBo3SetEndResult, isBestOfThreeFormat, MatchmakingType, RematchMode } from '@/app/_constants/constants';
 import { useServerSettings } from '@/app/_contexts/ServerSettings.context';
 import { isAnonymousBestOfThreeAllowed } from '@/app/_utils/bestOfThreeAccess';
 
@@ -54,6 +54,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
     // Determine if we're in Bo3 mode and if the set is complete
     const isBo3Mode = gamesToWinMode === GamesToWinMode.BestOfThree;
     const isBo3SetComplete = isBo3Mode && !!setEndResult;
+    const isFormatPlayedAsBo3 = isBestOfThreeFormat(lobbyState?.gameFormat);
 
     // The server lets a best of one become a best of 3 in a private lobby, or when a player in the lobby is logged in
     const lobbyHasLoggedInPlayer = !!lobbyState?.users?.some((lobbyUser: { authenticated?: boolean }) => lobbyUser.authenticated === true);
@@ -479,24 +480,26 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                             </Typography>
                         </Box>
 
-                        {/* Convert to Best of 3 */}
-                        <Box sx={styles.contentContainer}>
-                            <PreferenceButton
-                                variant={'standard'}
-                                text={convertToBo3ButtonText}
-                                buttonFnc={ifGamesEnabled(handleConvertToBo3RequestOrConfirm)}
-                                disabled={convertToBo3ButtonDisabled}
-                            />
-                            <Typography sx={styles.typeographyStyle}>
-                                {rematchRequest && rematchRequest.mode === RematchMode.Bo1ConvertToBo3
-                                    ? isRequestInitiator
-                                        ? 'Waiting for your opponent to confirm conversion to Bo3.'
-                                        : 'Confirm you wish to convert this match to a best of 3.'
-                                    : mayConvertToBo3
-                                        ? 'Convert this match to a best of 3, counting this game as game 1.'
-                                        : 'A player must be logged in to convert this match to a best of 3.'}
-                            </Typography>
-                        </Box>
+                        {/* Convert to Best of 3 - only for formats played as a set */}
+                        {isFormatPlayedAsBo3 && (
+                            <Box sx={styles.contentContainer}>
+                                <PreferenceButton
+                                    variant={'standard'}
+                                    text={convertToBo3ButtonText}
+                                    buttonFnc={ifGamesEnabled(handleConvertToBo3RequestOrConfirm)}
+                                    disabled={convertToBo3ButtonDisabled}
+                                />
+                                <Typography sx={styles.typeographyStyle}>
+                                    {rematchRequest && rematchRequest.mode === RematchMode.Bo1ConvertToBo3
+                                        ? isRequestInitiator
+                                            ? 'Waiting for your opponent to confirm conversion to Bo3.'
+                                            : 'Confirm you wish to convert this match to a best of 3.'
+                                        : mayConvertToBo3
+                                            ? 'Convert this match to a best of 3, counting this game as game 1.'
+                                            : 'A player must be logged in to convert this match to a best of 3.'}
+                                </Typography>
+                            </Box>
+                        )}
 
                         {/* Report Bug */}
                         <Box sx={styles.contentContainer}>

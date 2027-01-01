@@ -96,7 +96,7 @@ const WhatsNewPopupAnnouncement: React.FC<IWhatsNewPopupProps> = ({ open, onClos
                     <Box sx={styles.screenshotWrapper}>
                         <Image
                             src={announcement.image}
-                            alt="Highlighted Stats Panel"
+                            alt={announcement.imageAlt}
                             width={546}
                             height={204}
                             style={{ borderRadius: '8px', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '16em' }}
