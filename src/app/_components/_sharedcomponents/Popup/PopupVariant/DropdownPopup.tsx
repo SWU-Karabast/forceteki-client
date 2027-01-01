@@ -46,12 +46,8 @@ export const DropdownPopupModal = ({ data }: ButtonProps) => {
     const { sendGameMessage } = useGame();
     const { closePopup } = usePopup();
     const [isMinimized, setIsMinimized] = useState(false);
-    const [selectedOption, setSelectedOption] = useState('');
+    const [selectedOption, setSelectedOption] = useState<string | null>(null);
 
-    const handleChange = (event: React.SyntheticEvent) => {
-        setSelectedOption((event.target as HTMLElement).innerHTML);
-    };
-    
     const handleDone = () => {
         sendGameMessage(['menuButton', selectedOption, data.uuid]);
         closePopup(data.uuid);
@@ -67,7 +63,8 @@ export const DropdownPopupModal = ({ data }: ButtonProps) => {
 
                 <Autocomplete
                     options={data.options}
-                    onChange={handleChange}
+                    value={selectedOption}
+                    onChange={(_event, option) => setSelectedOption(option)}
                     renderInput={(params) => (
                         <TextField {...params} type="search" />
                     )}
@@ -83,7 +80,7 @@ export const DropdownPopupModal = ({ data }: ButtonProps) => {
                 <Box sx={footerStyle}>
                     <Button
                         onClick={handleDone}
-                        disabled={selectedOption === ''}
+                        disabled={selectedOption === null}
                         sx={buttonStyle}
                         variant="contained"
                     >

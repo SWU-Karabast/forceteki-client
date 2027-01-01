@@ -257,27 +257,30 @@ function GameOptionsTab({ variant, setHasNewChanges }: { variant?: 'gameBoard' |
 
     return (
         <>
-            <Box sx={styles.functionContainer}>
-                <Typography sx={styles.typographyContainer} variant={'h2'}>Card Language</Typography>
-                <Divider sx={{ mb: '20px' }} />
-                <Typography sx={styles.languageDescription}>
-                    Language used to render card images
-                </Typography>
-                <Box sx={styles.languageRow}>
-                    <Select
-                        value={cardLanguage}
-                        onChange={handleCardLanguageChange}
-                        size="small"
-                        sx={styles.languageSelect}
-                    >
-                        {SUPPORTED_CARD_IMAGE_LOCALES.map((loc) => (
-                            <MenuItem key={loc} value={loc}>
-                                {CARD_IMAGE_LOCALE_LABELS[loc]}
-                            </MenuItem>
-                        ))}
-                    </Select>
+            {/* The server lists card and trait names in the language a game starts with, so it can't be changed during one */}
+            {variant !== 'gameBoard' && (
+                <Box sx={styles.functionContainer}>
+                    <Typography sx={styles.typographyContainer} variant={'h2'}>Card Language</Typography>
+                    <Divider sx={{ mb: '20px' }} />
+                    <Typography sx={styles.languageDescription}>
+                        Language of card images, and of the card and trait names you choose from during a game
+                    </Typography>
+                    <Box sx={styles.languageRow}>
+                        <Select
+                            value={cardLanguage}
+                            onChange={handleCardLanguageChange}
+                            size="small"
+                            sx={styles.languageSelect}
+                        >
+                            {SUPPORTED_CARD_IMAGE_LOCALES.map((loc) => (
+                                <MenuItem key={loc} value={loc}>
+                                    {CARD_IMAGE_LOCALE_LABELS[loc]}
+                                </MenuItem>
+                            ))}
+                        </Select>
+                    </Box>
                 </Box>
-            </Box>
+            )}
 
             {variant !== 'gameBoard' && (
                 <Box sx={styles.functionContainer}>
