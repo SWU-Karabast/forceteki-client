@@ -34,6 +34,7 @@ const COLUMNS = '80px 110px 1fr 1fr 1fr 2fr 1fr 40px';
 const ReportList: React.FC<IReportListProps> = ({
     reports,
     total,
+    openReportCountByReportedPlayer,
     loading,
     error,
     hasMore,
@@ -156,6 +157,23 @@ const ReportList: React.FC<IReportListProps> = ({
             fontStyle: 'italic',
             mb: 0,
         },
+        playerCell: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            minWidth: 0,
+        },
+        // More than one open ticket against the player: they belong together
+        openCountBadge: {
+            flexShrink: 0,
+            color: '#1a1a1a',
+            backgroundColor: '#E0A030',
+            borderRadius: '8px',
+            padding: '0 0.4rem',
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            lineHeight: '1.2rem',
+        },
         tooltipText: {
             whiteSpace: 'pre-wrap' as const,
             fontSize: '0.8rem',
@@ -193,6 +211,22 @@ const ReportList: React.FC<IReportListProps> = ({
         }
         const outcome = getOutcomeOption(report.outcome);
         return <Typography sx={{ ...styles.cell, color: outcome?.color ?? 'white', fontWeight: 600 }}>{outcome?.label ?? report.outcome}</Typography>;
+    };
+
+    const renderReportedPlayer = (report: IPlayerReport) => {
+        const openCount = openReportCountByReportedPlayer[report.reportedPlayerId] ?? 0;
+        return (
+            <Box sx={styles.playerCell}>
+                <PlayerPenaltyTooltip playerId={report.reportedPlayerId} username={report.reportedPlayerUsername}>
+                    <Typography sx={styles.cell}>{report.reportedPlayerUsername}</Typography>
+                </PlayerPenaltyTooltip>
+                {openCount > 1 && (
+                    <Tooltip title={`${openCount} open reports against ${report.reportedPlayerUsername}`}>
+                        <Box component="span" sx={styles.openCountBadge}>{openCount} open</Box>
+                    </Tooltip>
+                )}
+            </Box>
+        );
     };
 
     const renderDescription = (report: IPlayerReport) => {
@@ -291,9 +325,7 @@ const ReportList: React.FC<IReportListProps> = ({
                     <PlayerPenaltyTooltip playerId={report.reporterId} username={report.reporterUsername}>
                         <Typography sx={styles.cell}>{report.reporterUsername}</Typography>
                     </PlayerPenaltyTooltip>
-                    <PlayerPenaltyTooltip playerId={report.reportedPlayerId} username={report.reportedPlayerUsername}>
-                        <Typography sx={styles.cell}>{report.reportedPlayerUsername}</Typography>
-                    </PlayerPenaltyTooltip>
+                    {renderReportedPlayer(report)}
                     {renderDescription(report)}
                     <Typography sx={report.closedByUsername ? styles.cell : styles.mutedCell}>{report.closedByUsername ?? '–'}</Typography>
                     <IconButton

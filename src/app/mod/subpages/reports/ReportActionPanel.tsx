@@ -16,13 +16,26 @@ const CONFIRMATION_Z_INDEX = 1500;
  * resolved by a single action, so the ticket is closed with it unless the moderator keeps it open, e.g. to also
  * act against the other player. It closes as Action Taken unless the moderator picks False Report.
  */
-const ReportActionPanel: React.FC<IReportActionPanelProps> = ({ reportId, target, onActionApplied, onTicketClosed, onError }) => {
+const ReportActionPanel: React.FC<IReportActionPanelProps> = ({ reportId, target, otherOpenReportIds, onActionApplied, onTicketClosed, onError }) => {
     const [closeTicket, setCloseTicket] = useState(true);
     const [closeOutcome, setCloseOutcome] = useState<PlayerReportOutcome>(PlayerReportOutcome.ActionTaken);
+    const [closeOthers, setCloseOthers] = useState(false);
     const closeOutcomeLabel = getOutcomeOption(closeOutcome)?.label ?? closeOutcome;
 
+    // Only an action against the player settles the other reports against them, so only Action Taken offers it
+    const canCloseOthers = closeTicket && closeOutcome === PlayerReportOutcome.ActionTaken && otherOpenReportIds.length > 0;
+    const othersToClose = canCloseOthers && closeOthers ? otherOpenReportIds : [];
+    const otherTicketsLabel = otherOpenReportIds.length === 1 ? 'the other open ticket' : `the ${otherOpenReportIds.length} other open tickets`;
+
+    let confirmationSuffix = 'The ticket stays open.';
+    if (closeTicket) {
+        confirmationSuffix = othersToClose.length > 0
+            ? `The ticket and ${otherTicketsLabel} against ${target.username} will be closed as ${closeOutcomeLabel}.`
+            : `The ticket will be closed as ${closeOutcomeLabel}.`;
+    }
+
     const handleSubmitted = async (result: IModActionResult, request: IModActionRequest) => {
-        const outcome = await finishReportActionAsync(reportId, result, request.note, closeTicket, closeOutcome);
+        const outcome = await finishReportActionAsync(reportId, result, request.note, closeTicket, closeOutcome, othersToClose);
         if (!outcome.actionApplied) {
             onError(outcome.message);
         } else if (outcome.ticketClosed) {
@@ -72,7 +85,7 @@ const ReportActionPanel: React.FC<IReportActionPanelProps> = ({ reportId, target
                 target={modActionTargetFromReportContext(target)}
                 reportId={reportId}
                 confirmationZIndex={CONFIRMATION_Z_INDEX}
-                confirmationSuffix={closeTicket ? `The ticket will be closed as ${closeOutcomeLabel}.` : 'The ticket stays open.'}
+                confirmationSuffix={confirmationSuffix}
                 extraOptions={(
                     <Box sx={styles.closeOptions}>
                         <FormControlLabel
@@ -95,6 +108,13 @@ const ReportActionPanel: React.FC<IReportActionPanelProps> = ({ reportId, target
                                     );
                                 })}
                             </RadioGroup>
+                        )}
+                        {canCloseOthers && (
+                            <FormControlLabel
+                                sx={styles.checkboxLabel}
+                                control={<Checkbox checked={closeOthers} onChange={(e) => setCloseOthers(e.target.checked)} size="small" sx={styles.checkbox} />}
+                                label={`Also close ${otherTicketsLabel} against ${target.username}`}
+                            />
                         )}
                     </Box>
                 )}

@@ -294,6 +294,26 @@ export interface IPlayerReport {
     logsDeletedAt?: string;
 }
 
+/** Another open report against the same player or from the same lobby as the ticket being viewed */
+export interface IRelatedOpenReport {
+    id: string;
+    createdAt: string;
+    offense: PlayerReportType | string;
+    reporterUsername: string;
+    reportedPlayerId: string;
+    reportedPlayerUsername: string;
+    sameLobby: boolean;
+}
+
+export interface IRelatedOpenReports {
+
+    /** Oldest first; the server lists at most a few */
+    reports: IRelatedOpenReport[];
+
+    /** All related open reports, also those left out of `reports` */
+    total: number;
+}
+
 export interface IPlayerReportLogLine {
     at: string;
     playerIds: string[];
@@ -317,11 +337,43 @@ export interface IPlayerReportIndexEntry {
     outcome?: PlayerReportOutcome;
 }
 
+/** Mirrors the server's ModerationStanding: an active, past or no mute or forced rename */
+export enum ModerationStanding {
+    Active = 'active',
+    History = 'history',
+    Clean = 'clean',
+}
+
+/** Another account with the same username as a report participant */
+export interface ISameUsernameAccount {
+    playerId: string;
+    username: string;
+    createdAt: string;
+    lastLogin: string;
+    standing: ModerationStanding;
+}
+
+/** Other accounts with a player's current username, fetched when the player's profile is opened on hover */
+export interface ISameUsernameSummary {
+
+    /** Every other account with the name, ignoring case */
+    total: number;
+
+    /** The accounts the server checked (at most 10), most severe standing first */
+    accounts: ISameUsernameAccount[];
+}
+
 export interface IPlayerReportPlayerContext {
     playerId: string;
     username: string;
+
+    /** Both missing for players without a profile (playing without an account) */
     createdAt?: string;
+    lastLogin?: string;
     isMuted: boolean;
+
+    /** Whether the player has an active or past mute or forced rename */
+    standing: ModerationStanding;
     activeRename: IActiveModActionCacheEntry | null;
     activeReportingDisabledId: string | null;
     activeUsernameChangesBlockedId: string | null;
@@ -341,6 +393,9 @@ export interface IPlayerReportDetailResponse {
     reporter: IPlayerReportPlayerContext;
     reportedPlayer: IPlayerReportPlayerContext;
     ticketActions: IModActionResponse[];
+
+    /** Missing from a server without this feature */
+    relatedOpenReports?: IRelatedOpenReports;
 }
 
 /** Order of the report list by received date; mirrors the server's PlayerReportListSort */
@@ -377,6 +432,9 @@ export interface IPlayerReportListResponse {
 
     /** Number of reports matching the filters, over all pages */
     total: number;
+
+    /** Open reports against each reported player on this page, regardless of the filters */
+    openReportCountByReportedPlayer?: Record<string, number>;
 }
 
 /** The state a moderator puts a report into */
