@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { StatsSource } from '@/app/_components/_sharedcomponents/Preferences/Preferences.types';
 import { Bo3SetEndedReason, GamesToWinMode, IBo3SetEndResult, isBestOfThreeFormat, MatchmakingType, RematchMode } from '@/app/_constants/constants';
 import { useServerSettings } from '@/app/_contexts/ServerSettings.context';
+import { isAnonymousBestOfThreeAllowed } from '@/app/_utils/bestOfThreeAccess';
 
 interface IProps {
     handleOpenBugReport: () => void;
@@ -53,7 +54,11 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
     // Determine if we're in Bo3 mode and if the set is complete
     const isBo3Mode = gamesToWinMode === GamesToWinMode.BestOfThree;
     const isBo3SetComplete = isBo3Mode && !!setEndResult;
-    const canConvertToBo3 = isBestOfThreeFormat(lobbyState?.gameFormat);
+    const isFormatPlayedAsBo3 = isBestOfThreeFormat(lobbyState?.gameFormat);
+
+    // The server lets a best of one become a best of 3 in a private lobby, or when a player in the lobby is logged in
+    const lobbyHasLoggedInPlayer = !!lobbyState?.users?.some((lobbyUser: { authenticated?: boolean }) => lobbyUser.authenticated === true);
+    const mayConvertToBo3 = gameType === MatchmakingType.PrivateLobby || isAnonymousBestOfThreeAllowed() || lobbyHasLoggedInPlayer;
 
     useEffect(() => {
         if (statsSubmitNotification) {
@@ -213,7 +218,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
 
     // For Convert to Bo3 (Bo1 only):
     let convertToBo3ButtonText = 'Convert to Best of 3';
-    let convertToBo3ButtonDisabled = false;
+    let convertToBo3ButtonDisabled = !mayConvertToBo3;
     if (rematchRequest) {
         if (rematchRequest.mode !== RematchMode.Bo1ConvertToBo3) {
             convertToBo3ButtonDisabled = true;
@@ -476,7 +481,7 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                         </Box>
 
                         {/* Convert to Best of 3 - only for formats played as a set */}
-                        {canConvertToBo3 && (
+                        {isFormatPlayedAsBo3 && (
                             <Box sx={styles.contentContainer}>
                                 <PreferenceButton
                                     variant={'standard'}
@@ -489,7 +494,9 @@ function EndGameOptions({ handleOpenBugReport, handleOpenPersonReport, gameType 
                                         ? isRequestInitiator
                                             ? 'Waiting for your opponent to confirm conversion to Bo3.'
                                             : 'Confirm you wish to convert this match to a best of 3.'
-                                        : 'Convert this match to a best of 3, counting this game as game 1.'}
+                                        : mayConvertToBo3
+                                            ? 'Convert this match to a best of 3, counting this game as game 1.'
+                                            : 'A player must be logged in to convert this match to a best of 3.'}
                                 </Typography>
                             </Box>
                         )}
